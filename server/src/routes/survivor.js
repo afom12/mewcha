@@ -1,0 +1,186 @@
+import { Router } from 'express'
+import bcrypt from 'bcryptjs'
+import rateLimit from 'express-rate-limit'
+import { z } from 'zod'
+import { all, one, run, transaction } from '../db.js'
+import { randomId, randomToken, sha256, isEncryptedBox } from '../security.js'
+import {
+  setDeviceCookie, deviceSurvivor, setSurvivorSession, clearSurvivorSession, survivorSession,
+} from '../auth.js'
+import { raiseAlert, openCaseFor, pathwayFor, event, message, LEVELS, SAFE_TIMES } from '../ops.js'
+import { publish } from '../events.js'
+import { audit } from '../audit.js'
+import { guide } from '../ai.js'
+
+const r = Router()
+// Only FAILED attempts count, so normal use (many correct logins) is never blocked.
+const pinLimiter = rateLimit({ windowMs: 5 * 60_000, limit: 20, skipSuccessfulRequests: true, standardHeaders: true, legacyHeaders: false })
+const pinSchema = z.string().regex(/^\d{4,6}$/)
+
+// Check all three PINs every time, so timing never reveals which PIN was used.
+export async function identifyPin(survivor, pin) {
+  const [n, s, d] = await Promise.all([
+    bcrypt.compare(pin, survivor.pin_normal), bcrypt.compare(pin, survivor.pin_secret), bcrypt.compare(pin, survivor.pin_duress),
+  ])
+  return s ? 'secret' : d ? 'duress' : n ? 'normal' : null
+}
+
+async function failAttempt(id) {
+  const s = await one('SELECT failed_attempts FROM survivors WHERE id = ?', [id])
+  const n = (s?.failed_attempts ?? 0) + 1
+  await run('UPDATE survivors SET failed_attempts = ?, locked_until = ? WHERE id = ?', [n >= 5 ? 0 : n, n >= 5 ? Date.now() + 5 * 60_000 : null, id])
+}
+
+r.get('/device', async (req, res) => {
+  res.json({ linked: !!(await deviceSurvivor(req)) })
+})
+
+// "Link this phone": done once, by the woman, with her normal PIN.
+r.post('/link', pinLimiter, async (req, res) => {
+  const body = z.object({ phone: z.string().regex(/^0\d{9}$/), pin: pinSchema }).safeParse(req.body)
+  if (!body.success) return res.status(400).json({ error: 'Check the phone number and PIN' })
+  const s = await one('SELECT * FROM survivors WHERE phone = ?', [body.data.phone])
+  const mode = s && (await identifyPin(s, body.data.pin))
+  if (!s || !['normal', 'secret'].includes(mode)) return res.status(401).json({ error: 'Phone number or PIN is not correct' })
+  const token = randomToken()
+  await run('INSERT INTO devices VALUES (?,?,?)', [sha256(token), s.id, Date.now()])
+  setDeviceCookie(res, token)
+  res.json({ ok: true })
+})
+
+r.post('/login', pinLimiter, async (req, res) => {
+  const sid = await deviceSurvivor(req)
+  if (!sid) return res.status(401).json({ error: 'This phone is not linked' })
+  const pin = pinSchema.safeParse(req.body?.pin)
+  const s = await one('SELECT * FROM survivors WHERE id = ?', [sid])
+  if (s.locked_until && s.locked_until > Date.now()) return res.status(429).json({ error: 'Too many attempts. Try again in a few minutes.' })
+  const mode = pin.success ? await identifyPin(s, pin.data) : null
+  if (!mode) { await failAttempt(s.id); return res.status(401).json({ error: 'Incorrect PIN' }) }
+  await run('UPDATE survivors SET failed_attempts = 0, locked_until = NULL WHERE id = ?', [s.id])
+
+  if (mode === 'duress') {
+    await transaction((tx) => raiseAlert(tx, {
+      survivorId: s.id, name: s.name, channel: 'duress',
+      detail: 'Danger PIN used on the mobile app. She may be with the abuser now. Do not call; follow the safety plan.',
+    }))
+    await audit('system', 'system', `Silent duress alert for survivor ${s.id}`)
+    publish('cases', 'alerts')
+  }
+  setSurvivorSession(res, s.id, mode)
+  // Normal and duress return exactly the same response.
+  res.json({ ok: true, view: mode === 'secret' ? 'private' : 'bank' })
+})
+
+// Hold-for-help on the PIN screen. Always answers the same way.
+r.post('/hold', async (req, res) => {
+  const sid = await deviceSurvivor(req)
+  if (sid) {
+    const s = await one('SELECT name FROM survivors WHERE id = ?', [sid])
+    await transaction((tx) => raiseAlert(tx, {
+      survivorId: sid, name: s.name, channel: 'hold',
+      detail: 'Hold-for-help used on the PIN screen (no PIN typed). She may be too frightened to remember her PIN. Do not call.',
+    }))
+    publish('cases', 'alerts')
+  }
+  res.status(204).end()
+})
+
+// Quick exit / auto-lock: the session is downgraded on the server too.
+r.post('/leave-private', survivorSession(), (req, res) => {
+  setSurvivorSession(res, req.survivor.id, req.survivor.mode === 'secret' ? 'normal' : req.survivor.mode)
+  res.status(204).end()
+})
+
+r.post('/logout', (req, res) => { clearSurvivorSession(res); res.status(204).end() })
+
+r.get('/bank', survivorSession(), async (req, res) => {
+  const s = await one('SELECT name, account_no, balance FROM survivors WHERE id = ?', [req.survivor.id])
+  const tx = await all('SELECT id, label, amount, ts FROM transactions WHERE survivor_id = ? AND visible = 1 ORDER BY ts DESC LIMIT 8', [req.survivor.id])
+  const goals = await all('SELECT id, name, amount, target FROM goals WHERE survivor_id = ?', [req.survivor.id])
+  res.json({ name: s.name, accountNo: s.account_no, balance: s.balance, transactions: tx, goals })
+})
+
+// ---------- Private area (secret PIN only) ----------
+const priv = survivorSession({ privateOnly: true })
+
+r.get('/private', priv, async (req, res) => {
+  const id = req.survivor.id
+  const s = await one('SELECT balance, pot_name, pot_amount, pot_target, safety_plan_seen FROM survivors WHERE id = ?', [id])
+  const ledger = await all('SELECT id, label, amount, ts FROM transactions WHERE survivor_id = ? AND visible = 0 ORDER BY ts DESC LIMIT 6', [id])
+  const messages = await all('SELECT id, text, ts FROM messages WHERE survivor_id = ? ORDER BY ts DESC LIMIT 8', [id])
+  const c = await one('SELECT status FROM cases WHERE survivor_id = ? ORDER BY created_at DESC LIMIT 1', [id])
+  res.json({
+    balance: s.balance, pot: { name: s.pot_name, amount: s.pot_amount, target: s.pot_target },
+    ledger, messages, pathway: c ? pathwayFor(c.status) : 'none', safetyPlanSeen: !!s.safety_plan_seen,
+  })
+})
+
+r.post('/pot', priv, async (req, res) => {
+  const amount = z.number().int().positive().max(100_000).safeParse(req.body?.amount)
+  if (!amount.success) return res.status(400).json({ error: 'Invalid amount' })
+  const ok = await transaction(async (tx) => {
+    const s = await tx.one('SELECT balance, pot_name FROM survivors WHERE id = ?', [req.survivor.id])
+    if (s.balance < amount.data) return false
+    await tx.run('UPDATE survivors SET balance = balance - ?, pot_amount = pot_amount + ? WHERE id = ?', [amount.data, amount.data, req.survivor.id])
+    // Visible line looks like ordinary saving; the hidden ledger is only in the private area.
+    await tx.run('INSERT INTO transactions VALUES (?,?,?,?,?,?)', [randomId('t'), req.survivor.id, `${s.pot_name} savings`, -amount.data, 1, Date.now()])
+    await tx.run('INSERT INTO transactions VALUES (?,?,?,?,?,?)', [randomId('t'), req.survivor.id, `Added to ${s.pot_name}`, amount.data, 0, Date.now()])
+    return true
+  })
+  if (!ok) return res.status(400).json({ error: 'Not enough balance' })
+  publish('survivor')
+  res.status(204).end()
+})
+
+const helpSchema = z.object({
+  risk: z.object({ level: z.enum(LEVELS), score: z.number().int().min(0).max(50), max: z.number().int().min(0).max(50) }),
+  safeTime: z.enum(SAFE_TIMES),
+  encrypted: z.custom(isEncryptedBox, 'encrypted payload required'),
+})
+
+// Answers arrive already encrypted on her phone. The server stores ciphertext and the risk level only.
+r.post('/help', priv, async (req, res) => {
+  const body = helpSchema.safeParse(req.body)
+  if (!body.success) return res.status(400).json({ error: 'Invalid request' })
+  const { risk, safeTime, encrypted } = body.data
+  const caseId = await transaction(async (tx) => {
+    const s = await tx.one('SELECT name FROM survivors WHERE id = ?', [req.survivor.id])
+    const existing = await openCaseFor(tx, req.survivor.id)
+    const now = Date.now()
+    let id
+    if (existing) {
+      id = existing.id
+      await tx.run(`UPDATE cases SET risk_level = CASE WHEN risk_level = 'critical' THEN 'critical' ELSE ? END,
+                    risk_score = ?, risk_max = ?, safe_time = ?, encrypted = ?, updated_at = ? WHERE id = ?`,
+      [risk.level, risk.score, risk.max, safeTime, JSON.stringify(encrypted), now, id])
+      await event(tx, id, 'system', `Help request updated via APP (priority: ${risk.level})`)
+    } else {
+      id = randomId('M-')
+      await tx.run(`INSERT INTO cases (id, survivor_id, display_name, channel, risk_level, risk_score, risk_max, safe_time, encrypted, status, created_at, updated_at)
+                    VALUES (?,?,?,?,?,?,?,?,?, 'new', ?, ?)`, [id, req.survivor.id, s.name, 'app', risk.level, risk.score, risk.max, safeTime, JSON.stringify(encrypted), now, now])
+      await event(tx, id, 'system', `Help request received via APP (priority: ${risk.level})`)
+    }
+    const when = { morning: 'this morning', afternoon: 'this afternoon', evening: 'this evening' }[safeTime]
+    await message(tx, req.survivor.id, `Request received. A helper will call ${when} and begin with: "Hello, this is about your savings goal."`)
+    return id
+  })
+  await audit('system', 'system', `Help request stored for case ${caseId} (encrypted)`)
+  publish('cases', 'survivor')
+  res.json({ ok: true })
+})
+
+r.post('/safety-plan-seen', priv, async (req, res) => {
+  await run('UPDATE survivors SET safety_plan_seen = 1 WHERE id = ?', [req.survivor.id])
+  publish('survivor')
+  res.status(204).end()
+})
+
+// AI help guide. The question is NOT stored anywhere.
+r.post('/guide', priv, rateLimit({ windowMs: 60_000, limit: 15 }), async (req, res) => {
+  const body = z.object({ question: z.string().min(2).max(500), lang: z.enum(['en', 'am']) }).safeParse(req.body)
+  if (!body.success) return res.status(400).json({ error: 'Please type a question' })
+  const services = await all('SELECT * FROM services WHERE verified = 1')
+  res.json(await guide(body.data.question, body.data.lang, services))
+})
+
+export default r

@@ -1,0 +1,133 @@
+// End-to-end API test: run with the server on :8787 →  node test/api.test.js
+import assert from 'node:assert/strict'
+
+const BASE = process.env.API ?? 'http://localhost:8787'
+class Client {
+  constructor() { this.jar = {} }
+  async req(method, path, body, form = false) {
+    const headers = { Cookie: Object.entries(this.jar).map(([k, v]) => `${k}=${v}`).join('; ') }
+    let payload
+    if (body !== undefined) {
+      headers['Content-Type'] = form ? 'application/x-www-form-urlencoded' : 'application/json'
+      payload = form ? new URLSearchParams(body).toString() : JSON.stringify(body)
+    }
+    const r = await fetch(BASE + path, { method, headers, body: payload })
+    for (const c of r.headers.getSetCookie()) {
+      const [kv] = c.split(';'); const [k, ...v] = kv.split('='); const val = v.join('=')
+      if (val === '' || /Expires=Thu, 01 Jan 1970/.test(c)) delete this.jar[k]; else this.jar[k] = val
+    }
+    const type = r.headers.get('content-type') ?? ''
+    const data = type.includes('json') ? await r.json() : await r.text()
+    return { status: r.status, data }
+  }
+  get(p) { return this.req('GET', p) }
+  post(p, b, f) { return this.req('POST', p, b ?? {}, f) }
+  patch(p, b) { return this.req('PATCH', p, b) }
+}
+
+const box = { alg: 'test', iv: 'aaaa', ct: 'bbbb', key: 'cccc' }
+let step = 0
+const ok = (msg) => console.log(`  ✓ ${++step}. ${msg}`)
+
+await new Client().post('/api/demo/reset')
+const phone = new Client()
+
+// Survivor: link phone + three PIN modes
+assert.equal((await phone.post('/api/s/link', { phone: '0900000001', pin: '4321' })).status, 401); ok('danger PIN cannot link a phone')
+assert.equal((await phone.post('/api/s/link', { phone: '0900000001', pin: '1234' })).status, 200); ok('phone linked with normal PIN')
+
+let r = await phone.post('/api/s/login', { pin: '1234' }); assert.equal(r.data.view, 'bank')
+assert.equal((await phone.get('/api/s/private')).status, 404); ok('normal PIN cannot open private area')
+const bank = (await phone.get('/api/s/bank')).data; assert.equal(bank.balance, 2450); ok('bank view works')
+
+const normalResp = JSON.stringify((await phone.post('/api/s/login', { pin: '1234' })).data)
+const duressResp = JSON.stringify((await phone.post('/api/s/login', { pin: '4321' })).data)
+assert.equal(normalResp, duressResp); ok('duress response is identical to normal')
+assert.equal((await phone.get('/api/s/private')).status, 404); ok('duress session cannot reach private area')
+assert.equal((await phone.post('/api/s/login', { pin: '0000' })).status, 401); ok('wrong PIN rejected')
+
+r = await phone.post('/api/s/login', { pin: '5678' }); assert.equal(r.data.view, 'private')
+let priv = (await phone.get('/api/s/private')).data; assert.equal(priv.pot.amount, 1200); assert.equal(priv.safetyPlanSeen, false)
+assert.equal((await phone.post('/api/s/pot', { amount: 100 })).status, 204)
+priv = (await phone.get('/api/s/private')).data; assert.equal(priv.pot.amount, 1300); ok('secret PIN: private area + add to pot')
+const visible = (await phone.get('/api/s/bank')).data.transactions
+assert.ok(visible.every((t) => !t.label.startsWith('Added to'))); ok('hidden ledger never appears in bank view')
+assert.equal((await phone.post('/api/s/help', { risk: { level: 'critical', score: 15, max: 19 }, safeTime: 'afternoon', encrypted: box })).status, 200); ok('encrypted help request stored')
+assert.equal((await phone.post('/api/s/help', { risk: { level: 'critical', score: 15, max: 19 }, safeTime: 'afternoon', encrypted: { plain: 'text' } })).status, 400); ok('unencrypted help request refused')
+const g = (await phone.post('/api/s/guide', { question: 'Do I have to go to the police?', lang: 'en' })).data
+assert.ok(g.answer.includes('police') && g.sources.length); ok(`AI guide answers from approved sources (${g.engine})`)
+const gam = (await phone.post('/api/s/guide', { question: 'ገንዘብ እፈልጋለሁ ሂሳብ የለኝም', lang: 'am' })).data
+assert.ok(gam.answer.length > 10); ok('AI guide answers in Amharic')
+assert.equal((await phone.post('/api/s/leave-private')).status, 204)
+assert.equal((await phone.get('/api/s/private')).status, 404); ok('quick exit downgrades the server session')
+assert.equal((await phone.post('/api/s/hold')).status, 204); ok('hold-for-help accepted')
+
+// Permissions
+const anon = new Client()
+assert.equal((await anon.get('/api/cw/overview')).status, 401); ok('no login → 401')
+const osc = new Client(); await osc.post('/api/auth/login', { username: 'osc', password: 'Mewcha#2026' })
+assert.equal((await osc.get('/api/cw/overview')).status, 403); ok('provider cannot open caseworker API → 403')
+assert.equal((await anon.post('/api/auth/login', { username: 'hana', password: 'wrong' })).status, 401); ok('wrong staff password rejected')
+
+// Caseworker
+const cw = new Client(); assert.equal((await cw.post('/api/auth/login', { username: 'hana', password: 'Mewcha#2026' })).status, 200)
+const ov = (await cw.get('/api/cw/overview')).data
+const selam = ov.cases.find((c) => c.name === 'Selam A.')
+assert.ok(selam && selam.level === 'critical'); assert.equal(ov.cases[0].level, 'critical'); ok('Selam’s case is critical and sorted first')
+assert.ok(ov.alerts.filter((a) => a.name === 'Selam A.').length >= 2); ok('duress + hold alerts reached the caseworker')
+const key = (await cw.get('/api/cw/key')).data; assert.ok(key.wrapped.ct && !JSON.stringify(key).includes('"d"')); ok('private key only delivered wrapped')
+const detail = (await cw.get(`/api/cw/cases/${selam.id}`)).data; assert.deepEqual(detail.encrypted, box); ok('case stores ciphertext only')
+const brief = (await cw.post(`/api/cw/cases/${selam.id}/ai-brief`, { answers: { threatToKill: true, choked: true, children: true }, note: 'He hurt my wrist' })).data
+assert.ok(brief.suggestedSteps[0].includes('Do not call')); ok(`AI brief respects the danger alert (${brief.engine})`)
+for (const a of ov.alerts.filter((x) => !x.acknowledged)) await cw.post(`/api/cw/alerts/${a.id}/ack`)
+assert.equal((await cw.post(`/api/cw/cases/${selam.id}/contacted`)).status, 204)
+r = await cw.post(`/api/cw/cases/${selam.id}/grant`, { amount: 3000, method: 'pot' }); assert.equal(r.status, 200)
+assert.equal((await cw.post(`/api/cw/cases/${selam.id}/grant`, { amount: 3000, method: 'pot' })).status, 400); ok('grant to hidden pot; double grant blocked')
+assert.equal((await cw.post('/api/cw/cases/M-0136/grant', { amount: 3000, method: 'pot' })).status, 400); ok('no-account woman cannot get pot grant')
+const cash = (await cw.post('/api/cw/cases/M-0136/grant', { amount: 3000, method: 'cash' })).data; assert.match(cash.code, /^\d{6}$/); ok('cash code issued for woman without account')
+assert.equal((await cw.post(`/api/cw/cases/${selam.id}/shelter`, { serviceId: 'sh-juniper' })).status, 204); ok('safe house assigned')
+assert.equal((await cw.post(`/api/cw/cases/${selam.id}/referrals`, { serviceId: 'svc-osc', needs: ['health'], urgency: 'high', summary: 'Adult woman with children. Needs a medical check.', consent: false })).status, 400); ok('referral without consent refused')
+assert.equal((await cw.post(`/api/cw/cases/${selam.id}/referrals`, { serviceId: 'svc-group', needs: ['psychosocial'], urgency: 'low', summary: 'Adult woman wants a support group.', consent: true })).status, 400); ok('referral to unverified service refused')
+r = await cw.post(`/api/cw/cases/${selam.id}/referrals`, { serviceId: 'svc-osc', needs: ['health', 'children'], urgency: 'high', summary: 'Adult woman with children. Needs a medical check for a wrist injury.', consent: true })
+assert.equal(r.status, 200); ok('consent-based referral sent')
+priv = await (async () => { await phone.post('/api/s/login', { pin: '5678' }); return (await phone.get('/api/s/private')).data })()
+assert.equal(priv.pot.amount, 4300); assert.equal(priv.pathway, 'sheltered'); assert.ok(priv.messages.length >= 3); ok('Selam sees grant, safe place and messages')
+assert.equal((await phone.get('/api/s/bank')).data.balance, 2350); ok('visible balance unchanged by the grant')
+
+// Provider
+const pr = (await osc.get('/api/provider/referrals')).data
+const mine = pr.referrals.find((x) => x.alias === 'Selam A.')
+assert.ok(mine && !('encrypted' in mine) && !JSON.stringify(pr).includes('threat')); ok('provider sees only the consented summary')
+assert.equal((await osc.post(`/api/provider/referrals/${mine.id}`, { status: 'accepted' })).status, 204)
+assert.equal((await osc.post(`/api/provider/referrals/${mine.id}`, { status: 'completed', note: 'Seen today' })).status, 204); ok('provider accepted and completed the referral')
+const legal = new Client(); await legal.post('/api/auth/login', { username: 'legal', password: 'Mewcha#2026' })
+assert.equal((await legal.post(`/api/provider/referrals/${mine.id}`, { status: 'declined' })).status, 404); ok('another provider cannot touch it')
+const d2 = (await cw.get(`/api/cw/cases/${selam.id}`)).data; assert.equal(d2.referrals[0].status, 'completed'); ok('caseworker sees referral completed')
+
+// Teller
+const teller = new Client(); await teller.post('/api/auth/login', { username: 'teller', password: 'Mewcha#2026' })
+assert.equal((await teller.post('/api/branch/cash/check', { code: cash.code })).data.amount, 3000)
+assert.equal((await teller.post('/api/branch/cash/redeem', { code: cash.code })).status, 200)
+assert.equal((await teller.post('/api/branch/cash/redeem', { code: cash.code })).status, 409); ok('cash code paid once, second use blocked')
+assert.equal((await teller.post('/api/branch/referral', { alias: 'Almaz', danger: true, safeTime: null, encrypted: box })).status, 200); ok('branch discreet referral opened')
+
+// USSD (real aggregator protocol)
+const u = new Client(); const ussd = (text) => u.post('/api/ussd', { sessionId: 'x1', serviceCode: '*889#', phoneNumber: '+251900000001', text }, true)
+assert.match((await ussd('')).data, /^CON Enat Bank/)
+assert.match((await ussd('3*5678')).data, /Request help/)
+assert.match((await ussd('3*5678*2*1*2')).data, /^END Your request is saved/)
+assert.match((await ussd('1*4321')).data, /^END Balance/); ok('USSD: menu, secret menu, help request, duress')
+
+// Admin
+const ad = new Client(); await ad.post('/api/auth/login', { username: 'admin', password: 'Mewcha#2026' })
+const imp = (await ad.get('/api/admin/impact')).data
+assert.ok(imp.totals.requests >= 6 && imp.referrals.total >= 3 && imp.cashCodes.collected === 1); ok('impact numbers are aggregated')
+assert.ok(!JSON.stringify(imp).includes('Selam')); ok('impact page contains no names')
+assert.equal((await ad.patch('/api/admin/services/svc-group', { verified: true })).status, 204); ok('admin verifies a service')
+
+// Fund
+await anon.post('/api/public/fund/round-up', { on: true })
+assert.equal((await anon.post('/api/public/fund/purchase', { merchant: 'Coffee', price: 47 })).data.donation, 3); ok('round-up 47 → 50 donates 3 ETB')
+
+await new Client().post('/api/demo/reset') // leave clean demo data behind
+console.log(`\nAll ${step} API checks passed.`)

@@ -1,0 +1,124 @@
+import { createClient } from '@libsql/client'
+import { config } from './config.js'
+
+export const db = createClient({ url: config.databaseUrl, authToken: config.databaseToken })
+
+export async function all(sql, args = []) {
+  const r = await db.execute({ sql, args })
+  return r.rows.map((row) => ({ ...row }))
+}
+export async function one(sql, args = []) {
+  const rows = await all(sql, args)
+  return rows[0] ?? null
+}
+export async function run(sql, args = []) {
+  return db.execute({ sql, args })
+}
+
+// Run several statements atomically. fn receives a tx with the same helpers.
+export async function transaction(fn) {
+  const tx = await db.transaction('write')
+  const h = {
+    all: async (sql, args = []) => (await tx.execute({ sql, args })).rows.map((r) => ({ ...r })),
+    one: async (sql, args = []) => ((await tx.execute({ sql, args })).rows.map((r) => ({ ...r }))[0] ?? null),
+    run: (sql, args = []) => tx.execute({ sql, args }),
+  }
+  try {
+    const result = await fn(h)
+    await tx.commit()
+    return result
+  } catch (e) {
+    await tx.rollback()
+    throw e
+  } finally {
+    tx.close()
+  }
+}
+
+export const SCHEMA = `
+CREATE TABLE IF NOT EXISTS org_keys (
+  id TEXT PRIMARY KEY, public_jwk TEXT NOT NULL, wrapped_private TEXT NOT NULL, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY, role TEXT NOT NULL CHECK (role IN ('caseworker','provider','teller','admin')),
+  name TEXT NOT NULL, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL,
+  service_id TEXT, branch TEXT, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS survivors (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, phone TEXT UNIQUE NOT NULL, account_no TEXT NOT NULL,
+  pin_normal TEXT NOT NULL, pin_secret TEXT NOT NULL, pin_duress TEXT NOT NULL,
+  balance REAL NOT NULL DEFAULT 0, pot_name TEXT NOT NULL, pot_amount REAL NOT NULL DEFAULT 0, pot_target REAL NOT NULL,
+  safety_plan_seen INTEGER NOT NULL DEFAULT 0, failed_attempts INTEGER NOT NULL DEFAULT 0, locked_until INTEGER
+);
+CREATE TABLE IF NOT EXISTS devices (
+  token_hash TEXT PRIMARY KEY, survivor_id TEXT NOT NULL REFERENCES survivors(id), created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS transactions (
+  id TEXT PRIMARY KEY, survivor_id TEXT NOT NULL, label TEXT NOT NULL, amount REAL NOT NULL,
+  visible INTEGER NOT NULL, ts INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS goals (
+  id TEXT PRIMARY KEY, survivor_id TEXT NOT NULL, name TEXT NOT NULL, amount REAL NOT NULL, target REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS messages (
+  id TEXT PRIMARY KEY, survivor_id TEXT NOT NULL, text TEXT NOT NULL, ts INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS cases (
+  id TEXT PRIMARY KEY, survivor_id TEXT, display_name TEXT NOT NULL, channel TEXT NOT NULL,
+  risk_level TEXT NOT NULL, risk_score INTEGER, risk_max INTEGER, safe_time TEXT,
+  encrypted TEXT, status TEXT NOT NULL DEFAULT 'new', contacted INTEGER NOT NULL DEFAULT 0,
+  grant_amount REAL, payout TEXT, shelter_service_id TEXT,
+  created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, first_action_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS case_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, case_id TEXT NOT NULL, ts INTEGER NOT NULL, actor TEXT NOT NULL, text TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS alerts (
+  id TEXT PRIMARY KEY, case_id TEXT NOT NULL, channel TEXT NOT NULL, detail TEXT NOT NULL,
+  ts INTEGER NOT NULL, acknowledged INTEGER NOT NULL DEFAULT 0, ack_by TEXT
+);
+CREATE TABLE IF NOT EXISTS services (
+  id TEXT PRIMARY KEY, type TEXT NOT NULL, name TEXT NOT NULL, area TEXT NOT NULL, phone TEXT,
+  hours TEXT, capacity INTEGER, verified INTEGER NOT NULL DEFAULT 0, languages TEXT, description TEXT
+);
+CREATE TABLE IF NOT EXISTS referrals (
+  id TEXT PRIMARY KEY, case_id TEXT NOT NULL, service_id TEXT NOT NULL, alias TEXT NOT NULL,
+  needs TEXT NOT NULL, urgency TEXT NOT NULL, safe_time TEXT, summary TEXT NOT NULL,
+  consent_at INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'sent', outcome_note TEXT,
+  created_by TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS cash_codes (
+  id TEXT PRIMARY KEY, code_hash TEXT UNIQUE NOT NULL, case_id TEXT NOT NULL, amount REAL NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active', created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL,
+  paid_at INTEGER, branch TEXT, teller TEXT
+);
+CREATE TABLE IF NOT EXISTS fund (
+  id INTEGER PRIMARY KEY CHECK (id = 1), total REAL NOT NULL, helped INTEGER NOT NULL, donors INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS donations (
+  id TEXT PRIMARY KEY, merchant TEXT NOT NULL, price REAL NOT NULL, donation REAL NOT NULL, ts INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS customers (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, round_up INTEGER NOT NULL DEFAULT 0, month_total REAL NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS audit (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, actor TEXT NOT NULL, role TEXT NOT NULL, action TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_cases_survivor ON cases(survivor_id);
+CREATE INDEX IF NOT EXISTS idx_events_case ON case_events(case_id);
+CREATE INDEX IF NOT EXISTS idx_referrals_service ON referrals(service_id);
+CREATE INDEX IF NOT EXISTS idx_referrals_case ON referrals(case_id);
+`
+
+// Children before parents, so foreign keys are never violated.
+const TABLES = ['devices', 'transactions', 'goals', 'messages', 'case_events', 'alerts', 'referrals', 'cash_codes', 'cases',
+  'survivors', 'users', 'services', 'org_keys', 'fund', 'donations', 'customers', 'audit']
+
+export async function migrate() {
+  const statements = SCHEMA.split(';').map((s) => s.trim()).filter(Boolean)
+  await db.batch(statements, 'write')
+}
+
+export async function wipe() {
+  await db.batch(TABLES.map((t) => `DELETE FROM ${t}`), 'write')
+}
