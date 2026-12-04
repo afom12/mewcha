@@ -114,7 +114,7 @@ export default function Dashboard({ me, logout }) {
                   </Card>
                 ))}
               </div>
-              <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] xl:gap-5">
+              <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] xl:gap-5">
                 <CaseList cases={data.cases} selected={selected} onSelect={openCase} />
                 {selected && <CaseDetail key={selected} id={selected} privateKey={privateKey} services={services.data ?? []} />}
               </div>
@@ -161,7 +161,7 @@ function KeyUnlock({ onUnlocked }) {
 
 function CaseList({ cases, selected, onSelect }) {
   return (
-    <Card className="overflow-hidden">
+    <Card className="overflow-hidden xl:sticky xl:top-0">
       <div className="border-b border-sand-200 px-5 py-3.5">
         <p className="font-semibold">Case queue</p>
         <p className="text-xs text-muted">Sorted by priority, most urgent first</p>
