@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            server/package-lock.json
+      - name: Install
+        run: npm run setup
+      - name: Lint
+        run: npm run lint
+      - name: Build web app
+        run: npm run build
+      - name: Start API (synthetic demo data)
+        run: |
+          JWT_SECRET=ci-secret DATABASE_URL=file:ci.db npm start &
+          npx --yes wait-on http://localhost:8787/api/health --timeout 30000
+      - name: API tests (43 checks)
+        run: npm test
