@@ -1,0 +1,72 @@
+@import "tailwindcss";
+
+/* Mewcha design tokens: earthy, calm, trustworthy (no neon, no purple gradients) */
+@theme {
+  --font-display: "Fraunces", Georgia, serif;
+  --font-sans: "Plus Jakarta Sans Variable", "Noto Sans Ethiopic", system-ui, sans-serif;
+
+  --color-forest-950: #0a231d;
+  --color-forest-900: #0e2f27;
+  --color-forest-800: #143f34;
+  --color-forest-700: #1d5546;
+  --color-forest-600: #2a6b59;
+  --color-forest-200: #c4d9cf;
+  --color-forest-100: #e1ece6;
+
+  --color-sand-50: #fbf8f2;
+  --color-sand-100: #f4eee2;
+  --color-sand-200: #e9e0cf;
+  --color-sand-300: #d8cbb2;
+  --color-sand-400: #bfae8d;
+
+  --color-clay-700: #96401f;
+  --color-clay-600: #b4532f;
+  --color-clay-500: #c96a45;
+  --color-clay-100: #f6e3d8;
+
+  --color-gold-600: #a87a1c;
+  --color-gold-500: #c8962e;
+  --color-gold-100: #f5eacb;
+
+  --color-danger-700: #912018;
+  --color-danger-600: #b42318;
+  --color-danger-100: #fee4e2;
+  --color-danger-50: #fef3f2;
+
+  --color-ink: #1c2321;
+  --color-muted: #5d6661;
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: var(--color-sand-100);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+.am { font-family: "Noto Sans Ethiopic", var(--font-sans); }
+
+/* Subtle paper texture for the presenter pages */
+.paper {
+  background-color: var(--color-sand-100);
+  background-image: radial-gradient(rgba(28, 35, 33, 0.045) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+@keyframes pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgba(180, 35, 24, 0.55); }
+  100% { box-shadow: 0 0 0 14px rgba(180, 35, 24, 0); }
+}
+.alert-pulse { animation: slide-in .25s ease-out, pulse-ring 1.4s ease-out .25s infinite; }
+
+@keyframes slide-in {
+  from { transform: translateY(-8px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+.slide-in { animation: slide-in .25s ease-out; }
+
+/* Hide scrollbars inside the phone screen */
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }
