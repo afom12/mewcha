@@ -11,6 +11,7 @@ import SecretHome from './SecretHome'
 import HelpForm from './HelpForm'
 import SafetyPlan from './SafetyPlan'
 import HelpGuide from './HelpGuide'
+import RecoveryForm from './RecoveryForm'
 
 const AUTO_LOCK_MS = 3 * 60_000
 
@@ -80,6 +81,7 @@ export default function PhoneApp() {
     else if (!priv.data.safetyPlanSeen || screen === 'plan') view = <SafetyPlan {...common} seen={priv.data.safetyPlanSeen} onDone={priv.reload} onExit={quickExit} />
     else if (screen === 'help') view = <HelpForm {...common} onExit={quickExit} />
     else if (screen === 'guide') view = <HelpGuide {...common} onExit={quickExit} />
+    else if (screen === 'recovery') view = <RecoveryForm {...common} onExit={quickExit} />
     else view = <SecretHome {...common} priv={priv.data} onExit={quickExit} />
   } else {
     if (!bank.data) view = <Spinner />

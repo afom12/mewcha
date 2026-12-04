@@ -16,7 +16,7 @@ export default function PhoneFrame({ children, dark = false, force = false }) {
   if (isMobile) return <div className="relative h-dvh w-full overflow-hidden bg-sand-50">{children}</div>
 
   return (
-    <div className="relative h-[760px] w-[372px] shrink-0 rounded-[52px] bg-forest-950 p-[11px] shadow-[0_30px_60px_-20px_rgba(10,35,29,0.55)] ring-1 ring-black/40">
+    <div className="relative h-[760px] w-[372px] shrink-0 rounded-[52px] bg-[#17191d] p-[11px] shadow-[0_30px_60px_-24px_rgba(15,27,45,0.45)] ring-1 ring-black/40">
       <div className="relative flex h-full flex-col overflow-hidden rounded-[42px] bg-sand-50">
         <div className={`flex h-9 shrink-0 items-center justify-between px-7 text-[12px] font-semibold ${dark ? 'bg-forest-900 text-sand-50' : 'bg-forest-900 text-sand-50'}`}>
           <span>{clock(now)}</span>

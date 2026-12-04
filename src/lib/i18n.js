@@ -13,12 +13,21 @@ export const STRINGS = {
     privacyNote: 'Your answers are encrypted on this phone. Only your helper can read them.',
     otherGoals: 'Your goals', noUpdates: 'No updates yet.', lang: 'አማርኛ',
     showBal: 'Show balance', hideBal: 'Hide balance', safetyPlan: 'Your safety plan', understood: 'I understand',
+    bankName: 'Demo Bank', bankSub: 'Simulated banking interface', home: 'Home', cards: 'Cards', profile: 'Profile', newGoal: 'New goal',
+    wallet: 'Assistance wallet', walletNote: 'Support approved by your helper. Simulated in this prototype.', walletEmpty: 'No support yet.',
+    recoveryAsk: 'Request recovery support', recoveryTitle: 'Recovery support', recoveryIntro: 'For longer-term needs. Your helper reviews every request.',
+    purpose: 'What is it for?', howMuch: 'How much?', noteOpt: 'Anything your helper should know? (optional)', sendRequest: 'Send request',
+    recoverySent: 'Request sent', recoverySentNote: 'Your helper will review it and reply here.',
+    statusPending: 'Waiting for review', statusApproved: 'Approved', statusRejected: 'Not approved', requests: 'Your requests',
+    purposes: { rent: 'Rent', school: 'School costs for children', business: 'Starting a small business', training: 'Training materials', transport: 'Transport and documents' },
+    emergencyGrant: 'Emergency grant', recoveryGrant: 'Recovery grant',
     planIntro: 'Read this once, when you are alone. You only need to remember one thing: your PIN backwards.',
     plan: [
       ['If someone forces you to open the phone', 'Type your PIN backwards (1234 → 4321). The app looks completely normal, and your helper is alerted silently.'],
-      ['If you are too scared to remember any PIN', 'On the PIN screen, press and hold the bank logo for 3 seconds. Nothing changes on screen, but help is alerted.'],
+      ['If you are too scared to remember any PIN', 'On the PIN screen, press and hold the logo for 3 seconds. Nothing changes on screen, but your helper is alerted.'],
       ['To leave this page fast', 'Tap empty space 3 times, shake the phone, or press Exit.'],
       ['We never call without your choice', 'Your helper calls only at the time you pick. An alert never makes your phone ring.'],
+      ['What this app cannot do', 'Quick exit hides this page, but it cannot erase your phone’s recent-apps list or browser history. Alerts reach your helper only: no automatic police or SMS.'],
       ['In immediate danger', 'Call the police on 991.'],
     ],
   },
@@ -34,12 +43,21 @@ export const STRINGS = {
     privacyNote: 'መልሶችሽ በዚህ ስልክ ላይ ተመስጥረዋል። ማንበብ የሚችለው ረዳትሽ ብቻ ነው።',
     otherGoals: 'ግቦችሽ', noUpdates: 'እስካሁን መልእክት የለም።', lang: 'English',
     showBal: 'ሂሳብ አሳይ', hideBal: 'ሂሳብ ደብቅ', safetyPlan: 'የደህንነት እቅድሽ', understood: 'ገባኝ',
+    bankName: 'Demo Bank', bankSub: 'የማሳያ የባንክ መተግበሪያ', home: 'መነሻ', cards: 'ካርዶች', profile: 'መገለጫ', newGoal: 'አዲስ ግብ',
+    wallet: 'የድጋፍ ቦርሳ', walletNote: 'ረዳትሽ ያጸደቀው ድጋፍ። በዚህ ማሳያ ውስጥ ምናባዊ ነው።', walletEmpty: 'እስካሁን ድጋፍ የለም።',
+    recoveryAsk: 'የማገገሚያ ድጋፍ ጠይቂ', recoveryTitle: 'የማገገሚያ ድጋፍ', recoveryIntro: 'ለረጅም ጊዜ ፍላጎቶች። ረዳትሽ እያንዳንዱን ጥያቄ ይገመግማል።',
+    purpose: 'ለምንድን ነው?', howMuch: 'ምን ያህል?', noteOpt: 'ረዳትሽ ማወቅ ያለበት ነገር ካለ (አማራጭ)', sendRequest: 'ጥያቄ ላኪ',
+    recoverySent: 'ጥያቄሽ ተልኳል', recoverySentNote: 'ረዳትሽ ገምግሞ እዚህ ይመልስልሻል።',
+    statusPending: 'በግምገማ ላይ', statusApproved: 'ጸድቋል', statusRejected: 'አልጸደቀም', requests: 'ጥያቄዎችሽ',
+    purposes: { rent: 'የቤት ኪራይ', school: 'የልጆች ትምህርት ቤት ወጪ', business: 'አነስተኛ ንግድ መጀመር', training: 'የስልጠና ቁሳቁሶች', transport: 'የትራንስፖርትና የሰነድ ወጪ' },
+    emergencyGrant: 'የአስቸኳይ ድጋፍ', recoveryGrant: 'የማገገሚያ ድጋፍ',
     planIntro: 'ብቻሽን ስትሆኚ አንድ ጊዜ አንብቢው። ማስታወስ ያለብሽ አንድ ነገር ብቻ ነው፦ ፒንሽን ከኋላ ወደ ፊት።',
     plan: [
       ['ስልኩን እንድትከፍቺ ከተገደድሽ', 'ፒንሽን ከኋላ ወደ ፊት አስገቢ (1234 → 4321)። መተግበሪያው መደበኛ ይመስላል፣ ረዳትሽ ግን በድብቅ ይነገረዋል።'],
-      ['ፒን ለማስታወስ በጣም ከፈራሽ', 'በፒን ገጹ ላይ የባንኩን ምልክት ለ3 ሰከንድ ተጭነሽ ያዢ። በስክሪኑ ላይ ምንም አይቀየርም፣ ነገር ግን ለእርዳታ ማንቂያ ይላካል።'],
+      ['ፒን ለማስታወስ በጣም ከፈራሽ', 'በፒን ገጹ ላይ ምልክቱን ለ3 ሰከንድ ተጭነሽ ያዢ። በስክሪኑ ላይ ምንም አይቀየርም፣ ነገር ግን ረዳትሽ ይነገረዋል።'],
       ['ከዚህ ገጽ በፍጥነት ለመውጣት', 'ባዶ ቦታ ላይ 3 ጊዜ መታ አድርጊ፣ ስልኩን አነቃንቂ ወይም "ውጣ" የሚለውን ተጫኚ።'],
       ['ያለ ፈቃድሽ አንደውልም', 'ረዳትሽ የሚደውለው በመረጥሽው ሰዓት ብቻ ነው። ማንቂያ ስልክሽን አያስጮኽም።'],
+      ['ይህ መተግበሪያ የማይችለው', 'በፍጥነት መውጣት ይህን ገጽ ይደብቃል፤ ነገር ግን በስልክሽ ላይ በቅርብ የተከፈቱ መተግበሪያዎችን ወይም የአሳሽ ታሪክን አያጠፋም። ማንቂያዎች የሚደርሱት ለረዳትሽ ብቻ ነው፤ ፖሊስ ወይም ኤስኤምኤስ በራስ-ሰር አይላክም።'],
       ['አፋጣኝ አደጋ ላይ ከሆንሽ', 'ለፖሊስ 991 ደውዪ።'],
     ],
   },
@@ -48,14 +66,19 @@ export const STRINGS = {
 export const etb = (n) => `${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ETB`
 export const etb0 = (n) => `${Number(n).toLocaleString('en-US')} ETB`
 
-export function timeAgo(ts) {
+export function timeAgo(ts, lang = 'en') {
   const s = Math.max(1, Math.round((Date.now() - ts) / 1000))
+  const m = Math.round(s / 60), h = Math.round(m / 60), d = Math.round(h / 24)
+  if (lang === 'am') {
+    if (s < 60) return 'አሁን'
+    if (m < 60) return `ከ${m} ደቂቃ በፊት`
+    if (h < 24) return `ከ${h} ሰዓት በፊት`
+    return `ከ${d} ቀን በፊት`
+  }
   if (s < 60) return `${s}s ago`
-  const m = Math.round(s / 60)
   if (m < 60) return `${m} min ago`
-  const h = Math.round(m / 60)
   if (h < 24) return `${h} h ago`
-  return `${Math.round(h / 24)} d ago`
+  return `${d} d ago`
 }
 
 export const clock = (ts) => new Date(ts).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })

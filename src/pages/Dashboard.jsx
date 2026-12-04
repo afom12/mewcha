@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import {
   Inbox, Siren, Home as HomeIcon, Wallet, KeyRound, ShieldAlert, Phone, BadgeCheck, BedDouble, GraduationCap,
-  Lock, Clock, Radio, PiggyBank, Ticket, Smartphone, Sparkles, Loader2, Send, BookUser, LogOut, Unlock, AlertTriangle, CheckCircle2,
+  Lock, Clock, Radio, PiggyBank, Ticket, Smartphone, Sprout, Sparkles, Loader2, Send, BookUser, LogOut, Unlock, AlertTriangle, CheckCircle2,
 } from 'lucide-react'
 import { api, useLive } from '../lib/api'
 import { decryptBox, unwrapPrivateKey, saveSessionKey, loadSessionKey, clearSessionKey } from '../lib/crypto'
@@ -96,6 +96,7 @@ export default function Dashboard({ me, logout }) {
               <div className="min-w-[200px] flex-1">
                 <p className="font-semibold">Silent alert · {CHANNEL_LABEL[a.channel]} · Case {a.case_id} ({a.name})</p>
                 <p className="text-sm text-danger-100">{a.detail} <span className="opacity-80">· {clock(a.ts)}</span></p>
+                <p className="text-xs text-danger-100/80">Dashboard alert only. No automatic police or SMS dispatch.</p>
               </div>
               <button onClick={() => openCase(a.case_id)} className="rounded-lg bg-white/15 px-3 py-2 text-sm font-semibold hover:bg-white/25">Open case</button>
               <button onClick={() => api(`/cw/alerts/${a.id}/ack`, { method: 'POST' })} className="rounded-lg bg-white px-3 py-2 text-sm font-semibold text-danger-700 hover:bg-danger-50">Acknowledge</button>
@@ -173,7 +174,7 @@ function CaseList({ cases, selected, onSelect }) {
               <span className={`h-9 w-1 rounded-full ${{ critical: 'bg-danger-600', high: 'bg-clay-500', medium: 'bg-gold-500', low: 'bg-forest-200' }[c.level]}`} />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2"><p className="truncate text-sm font-semibold">{c.name}</p><span className="text-[11px] text-muted">{c.id}</span></div>
-                <p className="text-xs text-muted">{CHANNEL_LABEL[c.channel]} · {timeAgo(c.createdAt)}</p>
+                <p className="text-xs text-muted">{CHANNEL_LABEL[c.channel]} · {timeAgo(c.createdAt)}{c.recoveryPending ? <span className="ml-1.5 rounded bg-gold-100 px-1.5 text-[10px] font-semibold text-gold-600">Recovery request</span> : null}</p>
               </div>
               <div className="flex flex-col items-end gap-1"><RiskBadge level={c.level} /><StatusPill status={c.status} /></div>
             </button>
@@ -222,7 +223,7 @@ function CaseDetail({ id, privateKey, services }) {
     <Card className="flex min-w-0 flex-col overflow-hidden max-xl:order-first">
       <div className="flex items-start justify-between gap-3 border-b border-sand-200 px-4 py-4 sm:px-6">
         <div className="min-w-0">
-          <p className="text-xs text-muted">Case {c.id} · via {CHANNEL_LABEL[c.channel]}{c.isCustomer ? ' · bank customer' : ' · no bank account'}</p>
+          <p className="text-xs text-muted">Case {c.id} · via {CHANNEL_LABEL[c.channel]}{c.isCustomer ? ' · app user' : ' · no app account'}</p>
           <p className="font-display text-2xl text-forest-950">{c.name}</p>
           <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted"><Clock size={12} /> {c.safeTime ? `Safe to call: ${c.safeTime}` : 'No safe phone: do not call. She will make contact.'}</p>
         </div>
@@ -282,6 +283,7 @@ function CaseDetail({ id, privateKey, services }) {
             <ShelterPicker shelters={shelters} onAssign={(serviceId) => act('shelter', { serviceId })} />
           </ActionBox>
           <GrantBox c={c} onGrant={(body) => act('grant', body)} />
+          <RecoveryBox c={c} onDecide={(rid, decision) => act(`recovery/${rid}`, { decision })} />
           <Referrals c={c} services={services} dec={dec} onError={setError} />
           <ActionBox wide title="Path to independence" icon={GraduationCap} done={c.status === 'independent'} doneText="Case closed safely">
             <div className="flex gap-2">
@@ -363,14 +365,15 @@ function ShelterPicker({ shelters, onAssign }) {
   )
 }
 
+// All payouts are simulated in this prototype: no real money moves.
 const METHODS = [
-  { id: 'pot', label: 'Hidden savings', icon: PiggyBank, hint: 'Bank customer. Her visible balance does not change.' },
-  { id: 'cash', label: 'Cash code', icon: Ticket, hint: 'No account needed. Any branch, within 72 h.' },
-  { id: 'mobile', label: 'Mobile money', icon: Smartphone, hint: 'To a wallet she says is safe (e.g. telebirr).' },
+  { id: 'wallet', label: 'Assistance wallet', icon: PiggyBank, hint: 'Appears in her private assistance wallet.' },
+  { id: 'cash', label: 'Voucher code', icon: Ticket, hint: 'No phone or account needed. Any partner service point, 72 h.' },
+  { id: 'mobile', label: 'Mobile money', icon: Smartphone, hint: 'To a number she says is safe (e.g. telebirr).' },
 ]
 
 function GrantBox({ c, onGrant }) {
-  const [method, setMethod] = useState(c.isCustomer ? 'pot' : 'cash')
+  const [method, setMethod] = useState(c.isCustomer ? 'wallet' : 'cash')
   const [amount, setAmount] = useState(3000)
   const [phone, setPhone] = useState('')
   const validPhone = /^0?[79]\d{8}$/.test(phone)
@@ -379,15 +382,15 @@ function GrantBox({ c, onGrant }) {
     const code = c.cashCode
     return (
       <div className="min-w-0 rounded-xl border border-forest-200 bg-forest-100/50 p-3.5 sm:col-span-2">
-        <p className="mb-1.5 flex items-center gap-1.5 text-[13px] font-semibold"><Wallet size={14} /> Emergency money</p>
+        <p className="mb-1.5 flex items-center gap-1.5 text-[13px] font-semibold"><Wallet size={14} /> Emergency grant</p>
         <p className="flex items-center gap-1.5 text-[13px] text-forest-700"><BadgeCheck size={15} /> {etb0(c.grant)} from the Mewcha Fund · {METHODS.find((m) => m.id === c.payout?.method)?.label}</p>
         {c.payout?.method === 'cash' && (
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-white p-3">
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">Cash code</p>
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-muted">Voucher code</p>
               <p className="font-mono text-2xl font-semibold tracking-[0.3em] text-forest-950" data-testid="cash-code">{c.payout.code ?? '••••••'}</p>
             </div>
-            <div className="min-w-[180px] flex-1 text-xs text-muted">Give it to her in the safe call, or in person at a branch. Valid 72 h. No account or ID needed.</div>
+            <div className="min-w-[180px] flex-1 text-xs text-muted">Give it to her in the safe call, or in person. Any partner service point, 72 h. No account or ID needed.</div>
             <span className={`rounded-md px-2 py-1 text-[11px] font-bold ${code?.status === 'paid' ? 'bg-forest-700 text-white' : 'bg-gold-100 text-gold-600'}`}>{code?.status === 'paid' ? `Collected · ${code.branch}` : 'Waiting'}</span>
           </div>
         )}
@@ -397,15 +400,15 @@ function GrantBox({ c, onGrant }) {
   }
   return (
     <div className="min-w-0 rounded-xl border border-sand-200 p-3.5 sm:col-span-2">
-      <p className="mb-2.5 flex items-center gap-1.5 text-[13px] font-semibold"><Wallet size={14} /> Emergency money</p>
+      <p className="mb-2.5 flex items-center gap-1.5 text-[13px] font-semibold"><Wallet size={14} /> Emergency grant <span className="font-normal text-muted">· simulated payout</span></p>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         {METHODS.map((m) => {
-          const disabled = m.id === 'pot' && !c.isCustomer
+          const disabled = m.id === 'wallet' && !c.isCustomer
           return (
             <button key={m.id} disabled={disabled} onClick={() => setMethod(m.id)}
               className={`rounded-lg border p-2.5 text-left transition disabled:cursor-not-allowed disabled:opacity-40 ${method === m.id ? 'border-forest-700 bg-forest-100/60 ring-1 ring-forest-700' : 'border-sand-200 hover:bg-sand-50'}`}>
               <span className="flex items-center gap-1.5 text-[13px] font-semibold"><m.icon size={14} /> {m.label}</span>
-              <span className="mt-0.5 block text-[11px] leading-snug text-muted">{disabled ? 'She has no account with the bank.' : m.hint}</span>
+              <span className="mt-0.5 block text-[11px] leading-snug text-muted">{disabled ? 'She has no app account.' : m.hint}</span>
             </button>
           )
         })}
@@ -418,6 +421,31 @@ function GrantBox({ c, onGrant }) {
         <button disabled={method === 'mobile' && !validPhone} onClick={() => onGrant({ amount, method, ...(method === 'mobile' ? { phone } : {}) })}
           className="ml-auto rounded-lg bg-gold-500 px-4 py-2 text-sm font-semibold text-forest-950 hover:bg-gold-600 hover:text-white disabled:bg-sand-300 disabled:text-muted">Approve grant</button>
       </div>
+    </div>
+  )
+}
+
+const REC_TONE = { pending: 'bg-gold-100 text-gold-600', approved: 'bg-forest-700 text-white', rejected: 'bg-sand-200 text-muted' }
+
+// Recovery grants (rent, school costs, a small business...): she requests, a human decides.
+function RecoveryBox({ c, onDecide }) {
+  return (
+    <div className="min-w-0 rounded-xl border border-sand-200 p-3.5 sm:col-span-2" data-testid="recovery-box">
+      <p className="mb-2 flex items-center gap-1.5 text-[13px] font-semibold"><Sprout size={14} /> Recovery grants <span className="font-normal text-muted">· requested by her, decided by you</span></p>
+      {c.recovery.length === 0 && <p className="text-[13px] text-muted">No recovery requests yet. She can request support for rent, school costs, training or a small business from her private area.</p>}
+      <ul className="space-y-1.5">
+        {c.recovery.map((g) => (
+          <li key={g.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg bg-sand-50 px-3 py-2 text-[13px]">
+            <span className="min-w-[180px] flex-1"><b>{g.amount.toLocaleString()} ETB</b> · {g.purposeLabel}{g.note && <span className="block text-xs text-muted">“{g.note}”</span>}</span>
+            {g.status === 'pending' ? (
+              <span className="flex gap-2">
+                <button onClick={() => onDecide(g.id, 'approved')} className="rounded-lg bg-gold-500 px-3 py-1.5 text-xs font-semibold text-forest-950 hover:bg-gold-600 hover:text-white">Approve</button>
+                <button onClick={() => onDecide(g.id, 'rejected')} className="rounded-lg border border-sand-300 px-3 py-1.5 text-xs font-semibold text-muted hover:text-danger-700">Reject</button>
+              </span>
+            ) : <span className={`rounded-md px-2 py-0.5 text-[11px] font-bold capitalize ${REC_TONE[g.status]}`}>{g.status}{g.decidedBy ? ` · ${g.decidedBy}` : ''}</span>}
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }

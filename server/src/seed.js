@@ -47,7 +47,7 @@ export async function seed({ force = false } = {}) {
     ['u-hana', 'caseworker', 'Hana T.', 'hana', null, null],
     ['u-osc', 'provider', 'Dr. Meseret (One-Stop Centre)', 'osc', 'svc-osc', null],
     ['u-legal', 'provider', 'Ato Dawit (Legal Aid)', 'legal', 'svc-legal', null],
-    ['u-teller', 'teller', 'Teller 04', 'teller', null, 'Piassa branch'],
+    ['u-teller', 'teller', 'Service point staff 04', 'teller', null, 'Piassa service point'],
     ['u-admin', 'admin', 'Programme lead', 'admin', null, null],
   ]
   for (const [id, role, name, username, serviceId, branch] of users) {
@@ -55,10 +55,10 @@ export async function seed({ force = false } = {}) {
   }
 
   const [pn, ps, pd] = await Promise.all(Object.values(DEMO.pins).map((p) => bcrypt.hash(p, 10)))
-  add(`INSERT INTO survivors (id, name, phone, account_no, pin_normal, pin_secret, pin_duress, balance, pot_name, pot_amount, pot_target)
-       VALUES (?,?,?,?,?,?,?,?,?,?,?)`, ['s-selam', 'Selam A.', DEMO.survivorPhone, '1000 2345 4417', pn, ps, pd, 2450, 'School fees', 1200, 3000])
+  add(`INSERT INTO survivors (id, name, phone, account_no, pin_normal, pin_secret, pin_duress, balance, wallet_balance)
+       VALUES (?,?,?,?,?,?,?,?,?)`, ['s-selam', 'Selam A.', DEMO.survivorPhone, '1000 2345 4417', pn, ps, pd, 2450, 0])
   add('INSERT INTO goals VALUES (?,?,?,?,?)', ['g-holiday', 's-selam', 'Holiday', 350, 2000])
-  for (const [label, amount, ago, visible] of [['Salary', 3000, 3 * D, 1], ['Shop, Merkato', -180, 2 * D, 1], ['School fees savings', -100, D, 1], ['Added to School fees', 100, D, 0]]) {
+  for (const [label, amount, ago, visible] of [['Salary', 3000, 3 * D, 1], ['Shop, Merkato', -180, 2 * D, 1], ['Airtime', -50, D, 1]]) {
     add('INSERT INTO transactions VALUES (?,?,?,?,?,?)', [randomId('t'), 's-selam', label, amount, visible, now - ago])
   }
 
@@ -68,7 +68,7 @@ export async function seed({ force = false } = {}) {
     { id: 'M-0137', name: 'Tigist B.', channel: 'app', ago: 1.2 * D, status: 'sheltered', safe: 'evening', level: 'high', score: 7, shelter: 'sh-olive', grant: 3000,
       answers: { threatToKill: false, weapon: false, choked: false, escalating: true, children: true, leaveToday: true }, note: 'Two children with her. Settled at shelter. Needs a medical check for an injured wrist.' },
     { id: 'M-0136', name: 'Bethlehem G.', channel: 'branch', ago: 2 * D, status: 'new', safe: null, level: 'low', score: 2,
-      answers: { escalating: true, leaveToday: false }, note: 'Used the code phrase at Piassa branch. No bank account and no phone of her own. Will come back to the branch on Thursday.' },
+      answers: { escalating: true, leaveToday: false }, note: 'Used the code phrase at the Piassa service point. No bank account and no phone of her own. Will come back on Thursday.' },
     { id: 'M-0131', name: 'Hiwot D.', channel: 'app', ago: 9 * D, status: 'training', safe: 'morning', level: 'low', score: 0, shelter: 'sh-acacia', grant: 3000,
       answers: { threatToKill: false, weapon: false, choked: false, escalating: false, children: false, leaveToday: false }, note: 'Enrolled in tailoring training (MoLS). Asked about divorce and custody options.' },
   ]

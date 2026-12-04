@@ -33,14 +33,14 @@ export const KNOWLEDGE = [
     am: { title: 'ከጾታዊ ጥቃት በኋላ ሕክምና', text: 'በተቻለ ፍጥነት ወደ ጤና ተቋም ሂጂ። የድንገተኛ ጊዜ የእርግዝና መከላከያና የኤችአይቪ መከላከያ መድኃኒት በተቻለ ፍጥነት፣ በተለይም በ72 ሰዓት ውስጥ ሲወሰዱ ውጤታማ ናቸው። ጉዳትሽንም ያክማሉ፤ ወደፊት ክስ ለማቅረብ ከፈለግሽ ይመዘግባሉ።' },
   },
   {
-    id: 'k-money', keywords: ['money', 'cash', 'account', 'no account', 'pay', 'rent', 'food', 'ገንዘብ', 'ሂሳብ', 'ኪራይ', 'ምግብ', 'ብር'],
-    en: { title: 'Emergency money', text: 'Your helper can approve emergency money from the Mewcha Fund. Even without a bank account, you can collect it in cash at any branch with a one-time 6-digit code. No ID card is needed.' },
-    am: { title: 'የአስቸኳይ ገንዘብ ድጋፍ', text: 'ረዳትሽ ከመውጫ ፈንድ የአስቸኳይ ገንዘብ ማፅደቅ ይችላል። የባንክ ሂሳብ ባይኖርሽም በአንድ ጊዜ በሚያገለግል ባለ 6 አሃዝ ኮድ በማንኛውም ቅርንጫፍ በጥሬ ገንዘብ መውሰድ ትችያለሽ። መታወቂያ አያስፈልግም።' },
+    id: 'k-money', keywords: ['money', 'cash', 'account', 'no account', 'pay', 'rent', 'food', 'school', 'business', 'wallet', 'recovery', 'ገንዘብ', 'ሂሳብ', 'ኪራይ', 'ምግብ', 'ብር', 'ንግድ', 'ቦርሳ'],
+    en: { title: 'Emergency and recovery support', text: 'Your helper can approve emergency support, and later recovery support for things like rent, school costs or a small business. It appears in your assistance wallet. Without a phone or account, you can collect it at a partner service point with a one-time 6-digit code.' },
+    am: { title: 'የአስቸኳይና የማገገሚያ ድጋፍ', text: 'ረዳትሽ የአስቸኳይ ድጋፍ፣ በኋላም ለቤት ኪራይ፣ ለትምህርት ቤት ወጪ ወይም ለአነስተኛ ንግድ የማገገሚያ ድጋፍ ማፅደቅ ይችላል። ድጋፉ በድጋፍ ቦርሳሽ ውስጥ ይታያል። ስልክ ወይም ሂሳብ ከሌለሽ በአንድ ጊዜ በሚያገለግል ባለ 6 አሃዝ ኮድ በአጋር አገልግሎት መስጫ ቦታ መውሰድ ትችያለሽ።' },
   },
   {
     id: 'k-danger', keywords: ['danger', 'now', 'kill', 'emergency', 'urgent', 'scared', 'tonight', 'አደጋ', 'አሁን', 'ሊገድለኝ', 'አስቸኳይ', 'ፈራሁ'],
-    en: { title: 'If you are in danger now', text: 'Call the police on 991. If you are forced to open your phone, type your PIN backwards: help is alerted silently. If you cannot remember any PIN, hold the bank logo for 3 seconds on the PIN screen.' },
-    am: { title: 'አሁን አደጋ ላይ ከሆንሽ', text: 'ለፖሊስ 991 ደውዪ። ስልኩን እንድትከፍቺ ከተገደድሽ ፒንሽን ከኋላ ወደ ፊት አስገቢ፤ ረዳትሽ በድብቅ ይነገረዋል። ምንም ፒን ማስታወስ ካልቻልሽ በፒን ገጹ ላይ የባንኩን ምልክት ለ3 ሰከንድ ተጭነሽ ያዢ።' },
+    en: { title: 'If you are in danger now', text: 'Call the police on 991. If you are forced to open your phone, type your PIN backwards: your helper is alerted silently. If you cannot remember any PIN, hold the logo for 3 seconds on the PIN screen.' },
+    am: { title: 'አሁን አደጋ ላይ ከሆንሽ', text: 'ለፖሊስ 991 ደውዪ። ስልኩን እንድትከፍቺ ከተገደድሽ ፒንሽን ከኋላ ወደ ፊት አስገቢ፤ ረዳትሽ በድብቅ ይነገረዋል። ምንም ፒን ማስታወስ ካልቻልሽ በፒን ገጹ ላይ ምልክቱን ለ3 ሰከንድ ተጭነሽ ያዢ።' },
   },
   {
     id: 'k-online', keywords: ['online', 'photo', 'picture', 'facebook', 'telegram', 'tiktok', 'blackmail', 'harass', 'message', 'ፎቶ', 'ምስል', 'ቴሌግራም', 'ፌስቡክ', 'ማስፈራራት', 'መልእክት'],

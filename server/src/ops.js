@@ -8,9 +8,11 @@ export const SAFE_TIMES = ['morning', 'afternoon', 'evening']
 export const event = (tx, caseId, actor, text) =>
   tx.run('INSERT INTO case_events (case_id, ts, actor, text) VALUES (?,?,?,?)', [caseId, Date.now(), actor, text])
 
-// Messages to the survivor appear only inside her private area, written as ordinary "savings" updates.
-export const message = (tx, survivorId, text) =>
-  survivorId && tx.run('INSERT INTO messages VALUES (?,?,?,?)', [randomId('m'), survivorId, text, Date.now()])
+// Messages to the survivor appear only inside her private area, in English and Amharic.
+export const message = (tx, survivorId, en, am) =>
+  survivorId && tx.run('INSERT INTO messages VALUES (?,?,?,?)', [randomId('m'), survivorId, JSON.stringify({ en, am: am ?? en }), Date.now()])
+
+export const parseMessage = (text) => { try { const m = JSON.parse(text); return m.en ? m : { en: text, am: text } } catch { return { en: text, am: text } } }
 
 export const openCaseFor = (tx, survivorId) =>
   tx.one(`SELECT * FROM cases WHERE survivor_id = ? AND status != 'independent' ORDER BY created_at DESC LIMIT 1`, [survivorId])
@@ -39,6 +41,24 @@ export async function raiseAlert(tx, { survivorId = null, name, channel, detail,
 export function pathwayFor(status) {
   return { new: 'requested', contacted: 'requested', supported: 'supported', sheltered: 'sheltered', training: 'training', independent: 'independent' }[status] ?? 'none'
 }
+
+export const SERVICE_TYPE_AM = {
+  one_stop: 'የአንድ ማዕከል', legal: 'የሕግ ድጋፍ', psychosocial: 'የምክር', health: 'የጤና', shelter: 'የመጠለያ', livelihood: 'የክህሎትና የሥራ',
+}
+
+export const WHEN = {
+  morning: ['this morning', 'ዛሬ ጠዋት'], afternoon: ['this afternoon', 'ዛሬ ከሰዓት'], evening: ['this evening', 'ዛሬ ማታ'],
+}
+
+// Recovery grants support longer-term recovery; a caseworker approves or rejects each request.
+export const RECOVERY_PURPOSES = {
+  rent: ['rent', 'ቤት ኪራይ'],
+  school: ['school costs for children', 'የልጆች ትምህርት ቤት ወጪ'],
+  business: ['starting a small business', 'አነስተኛ ንግድ መጀመር'],
+  training: ['training materials', 'የስልጠና ቁሳቁሶች'],
+  transport: ['transport and documents', 'የትራንስፖርትና የሰነድ ወጪ'],
+}
+export const RECOVERY_AMOUNTS = [2000, 5000, 10000, 20000]
 
 export const SERVICE_TYPE_LABEL = {
   one_stop: 'One-Stop Centre', legal: 'Legal aid', psychosocial: 'Counselling', health: 'Health care',

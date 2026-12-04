@@ -54,29 +54,53 @@ r.post('/fund/purchase', rateLimit({ windowMs: 60_000, limit: 60 }), async (req,
   res.json({ donation })
 })
 
-// ---------- USSD gateway ----------
-// Standard aggregator protocol (e.g. Africa's Talking): POST sessionId, serviceCode, phoneNumber, text.
-// "text" holds every input so far joined by "*". Reply with "CON ..." to continue or "END ..." to finish.
-// Plug a real short code into this endpoint to go live on any phone.
-const MENU = 'CON Enat Bank\n1. Balance\n2. Send money\n3. Savings goals\n4. Airtime'
+// ---------- USSD (simulated) ----------
+// SIMULATION: no telecom integration. The endpoint follows the request format USSD aggregators use
+// (POST sessionId, serviceCode, phoneNumber, text; reply "CON ..." to continue or "END ..." to finish),
+// so a real short code could be connected in a later phase. "text" holds every input so far, joined by "*".
+const T = {
+  en: {
+    menu: 'CON Demo Bank (simulated)\n1. Balance\n2. Send money\n3. Savings goals\n4. Airtime\n9. አማርኛ',
+    pin: 'CON Enter your PIN:', wrong: 'END Incorrect PIN.', locked: 'END Too many attempts. Try later.',
+    unavailable: 'END This service is available in the full app.', invalid: 'END Invalid choice.', notFor: 'END This service is not available for your number.',
+    balance: (b) => `END Balance: ${b} ETB\nThank you.`, goals: (g) => `END Savings goals:\n${g}`,
+    secret: (w) => `CON Assistance wallet: ${w} ETB\n1. Request help\n0. Exit`, bye: 'END Goodbye.',
+    urgency: 'CON Do you need help today?\n1. Yes, urgent\n2. Call me back later',
+    time: 'CON Best time to call you?\n1. Morning\n2. Afternoon\n3. Evening',
+    saved: 'END Your request is saved.\nThank you.',
+  },
+  am: {
+    menu: 'CON Demo Bank\n1. ሂሳብ\n2. ገንዘብ ላክ\n3. የቁጠባ ግቦች\n4. የአየር ሰዓት',
+    pin: 'CON ፒንዎን ያስገቡ፦', wrong: 'END የተሳሳተ ፒን።', locked: 'END ብዙ ሙከራ ተደርጓል። ቆይተው ይሞክሩ።',
+    unavailable: 'END ይህ አገልግሎት በሙሉ መተግበሪያው ላይ ይገኛል።', invalid: 'END የተሳሳተ ምርጫ።', notFor: 'END ይህ አገልግሎት ለቁጥርዎ አይገኝም።',
+    balance: (b) => `END ቀሪ ሂሳብ፦ ${b} ብር\nእናመሰግናለን።`, goals: (g) => `END የቁጠባ ግቦች፦\n${g}`,
+    secret: (w) => `CON የድጋፍ ቦርሳ፦ ${w} ብር\n1. እርዳታ ጠይቂ\n0. ውጪ`, bye: 'END ደህና ሁኚ።',
+    urgency: 'CON ዛሬ እርዳታ ያስፈልግሻል?\n1. አዎ፣ አስቸኳይ\n2. በኋላ ደውሉልኝ',
+    time: 'CON ለመደወል አመቺ ሰዓት?\n1. ጠዋት\n2. ከሰዓት\n3. ማታ',
+    saved: 'END ጥያቄሽ ተቀምጧል።\nእናመሰግናለን።',
+  },
+}
 
 r.post('/ussd', rateLimit({ windowMs: 60_000, limit: 120 }), async (req, res) => {
   res.type('text/plain')
   const phone = String(req.body?.phoneNumber ?? '').replace(/^\+251/, '0')
   const text = String(req.body?.text ?? '')
-  const parts = text === '' ? [] : text.split('*')
+  let parts = text === '' ? [] : text.split('*')
+  let lang = 'en'
+  if (parts[0] === '9') { lang = 'am'; parts = parts.slice(1) }
+  const t = T[lang]
   const s = await one('SELECT * FROM survivors WHERE phone = ?', [phone])
-  if (!s) return res.send('END This service is not available for your number.')
-  if (parts.length === 0) return res.send(MENU)
+  if (!s) return res.send(t.notFor)
+  if (parts.length === 0) return res.send(t.menu)
   const [choice, pin, ...rest] = parts
-  if (choice === '2' || choice === '4') return res.send('END This service is available in the full app.')
-  if (choice !== '1' && choice !== '3') return res.send('END Invalid choice.')
-  if (pin === undefined) return res.send('CON Enter your PIN:')
-  if (s.locked_until && s.locked_until > Date.now()) return res.send('END Too many attempts. Try later.')
+  if (choice === '2' || choice === '4') return res.send(t.unavailable)
+  if (choice !== '1' && choice !== '3') return res.send(t.invalid)
+  if (pin === undefined) return res.send(t.pin)
+  if (s.locked_until && s.locked_until > Date.now()) return res.send(t.locked)
   const mode = await identifyPin(s, pin)
   if (!mode) {
     await run('UPDATE survivors SET failed_attempts = failed_attempts + 1 WHERE id = ?', [s.id])
-    return res.send('END Incorrect PIN.')
+    return res.send(t.wrong)
   }
   if (mode === 'duress' && rest.length === 0) {
     await transaction((tx) => raiseAlert(tx, { survivorId: s.id, name: s.name, channel: 'duress',
@@ -85,30 +109,20 @@ r.post('/ussd', rateLimit({ windowMs: 60_000, limit: 120 }), async (req, res) =>
   }
   // Normal and danger PIN see the same ordinary screens.
   if (choice === '1' || mode !== 'secret') {
-    if (choice === '1') return res.send(`END Balance: ${s.balance.toLocaleString('en-US', { minimumFractionDigits: 2 })} ETB\nThank you for banking with us.`)
+    if (choice === '1') return res.send(t.balance(s.balance.toLocaleString('en-US', { minimumFractionDigits: 2 })))
     const goals = await all('SELECT name, amount, target FROM goals WHERE survivor_id = ?', [s.id])
-    return res.send(`END Savings goals:\n${goals.map((g) => `${g.name}: ${g.amount}/${g.target}`).join('\n')}`)
+    return res.send(t.goals(goals.map((g) => `${g.name}: ${g.amount}/${g.target}`).join('\n')))
   }
   const [action, urgency, time] = rest
-  if (action === undefined) return res.send(`CON ${s.pot_name}: ${s.pot_amount.toLocaleString()} ETB\n1. Add 100 ETB\n2. Request help\n0. Exit`)
-  if (action === '1') {
-    if (s.balance < 100) return res.send('END Insufficient balance.')
-    await transaction(async (tx) => {
-      await tx.run('UPDATE survivors SET balance = balance - 100, pot_amount = pot_amount + 100 WHERE id = ?', [s.id])
-      await tx.run('INSERT INTO transactions VALUES (?,?,?,?,?,?)', [randomId('t'), s.id, `${s.pot_name} savings`, -100, 1, Date.now()])
-      await tx.run('INSERT INTO transactions VALUES (?,?,?,?,?,?)', [randomId('t'), s.id, `Added to ${s.pot_name}`, 100, 0, Date.now()])
-    })
-    publish('survivor')
-    return res.send(`END 100 ETB added to ${s.pot_name}.\nThank you.`)
-  }
-  if (action !== '2') return res.send('END Goodbye.')
-  if (urgency === undefined) return res.send('CON Do you need help today?\n1. Yes, urgent\n2. Call me back later')
-  if (time === undefined) return res.send('CON Best time to call you?\n1. Morning\n2. Afternoon\n3. Evening')
+  if (action === undefined) return res.send(t.secret(s.wallet_balance.toLocaleString()))
+  if (action !== '1') return res.send(t.bye)
+  if (urgency === undefined) return res.send(t.urgency)
+  if (time === undefined) return res.send(t.time)
 
   const urgent = urgency === '1'
   const safeTime = { 1: 'morning', 2: 'afternoon', 3: 'evening' }[time] ?? 'afternoon'
   const k = await one('SELECT public_jwk FROM org_keys WHERE id = ?', ['org'])
-  // USSD text passes through the telecom and this server, so it is encrypted immediately on arrival.
+  // USSD text passes through the network and this server, so it is encrypted immediately on arrival.
   const encrypted = await encryptForOrg({ answers: { leaveToday: urgent },
     note: urgent ? 'Urgent request from a basic phone (USSD).' : 'Asked for a call-back from a basic phone (USSD).' }, JSON.parse(k.public_jwk))
   await transaction(async (tx) => {
@@ -123,11 +137,11 @@ r.post('/ussd', rateLimit({ windowMs: 60_000, limit: 120 }), async (req, res) =>
                     VALUES (?,?,?,?,?,?,?, 'new', ?, ?)`, [id, s.id, s.name, 'ussd', urgent ? 'high' : 'medium', safeTime, JSON.stringify(encrypted), now, now])
       await event(tx, id, 'system', `Help request received via USSD (priority: ${urgent ? 'high' : 'medium'})`)
     }
-    await message(tx, s.id, 'Request received by basic phone. A helper will call at the time you chose.')
+    await message(tx, s.id, 'Request received by basic phone. A helper will call at the time you chose.', 'በተራ ስልክ የላክሽው ጥያቄ ደርሷል። ረዳትሽ በመረጥሽው ሰዓት ይደውላል።')
   })
   await audit('system', 'system', 'USSD help request stored (encrypted)')
   publish('cases', 'survivor')
-  return res.send('END Your request is saved.\nThank you for banking with us.')
+  return res.send(t.saved)
 })
 
 export default r

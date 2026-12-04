@@ -25,8 +25,8 @@ export default function LinkPhone({ t, lang, setLang, onLinked }) {
       </div>
       <div className="mt-8 flex flex-col items-center text-center">
         <BankMark size={52} />
-        <p className="mt-4 font-display text-2xl">Enat Bank</p>
-        <p className="mt-1 text-sm text-forest-200">{am ? 'ይህን ስልክ ከሂሳብዎ ጋር ያገናኙ' : 'Activate mobile banking on this phone'}</p>
+        <p className="mt-4 font-display text-2xl">{t.bankName}</p>
+        <p className="mt-1 text-sm text-forest-200">{am ? 'ይህን ስልክ ከሂሳብዎ ጋር ያገናኙ' : 'Activate this phone'} · {t.bankSub}</p>
       </div>
       <label className="mt-10 text-xs text-forest-200">{am ? 'ስልክ ቁጥር' : 'Phone number'}
         <div className="mt-1 flex items-center gap-2 rounded-xl bg-white/10 px-3 py-2.5">

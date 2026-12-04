@@ -54,7 +54,7 @@ export default function NormalHome({ bank: u, t, lang, go, lock }) {
             <li key={tx.id} className="flex items-center justify-between py-3 text-sm">
               <div>
                 <p className="font-medium">{tx.label}</p>
-                <p className="text-[11px] text-muted">{timeAgo(tx.ts)}</p>
+                <p className="text-[11px] text-muted">{timeAgo(tx.ts, lang)}</p>
               </div>
               <span className={tx.amount > 0 ? 'font-semibold text-forest-700' : 'font-medium text-ink'}>
                 {tx.amount > 0 ? '+' : '−'}{Math.abs(tx.amount).toLocaleString()}
@@ -65,9 +65,9 @@ export default function NormalHome({ bank: u, t, lang, go, lock }) {
       </div>
 
       <nav className="flex justify-around border-t border-sand-200 bg-white py-2.5 text-[10px] text-muted">
-        <span className="flex flex-col items-center text-forest-800"><Home size={19} />Home</span>
-        <span className="flex flex-col items-center"><CreditCard size={19} />Cards</span>
-        <span className="flex flex-col items-center"><User size={19} />Profile</span>
+        <span className="flex flex-col items-center text-forest-800"><Home size={19} />{t.home}</span>
+        <span className="flex flex-col items-center"><CreditCard size={19} />{t.cards}</span>
+        <span className="flex flex-col items-center"><User size={19} />{t.profile}</span>
       </nav>
     </div>
   )

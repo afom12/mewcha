@@ -9,10 +9,10 @@ import { clearSessionKey } from '../lib/crypto'
 
 const VIEWS = [
   { to: '/phone', icon: Smartphone, title: 'Survivor · mobile app', text: 'Hidden area, 3 PINs, help form, AI help guide, quick exit.' },
-  { to: '/ussd', icon: Phone, title: 'Survivor · basic phone', text: 'Real USSD gateway protocol (*889#). No internet needed.' },
+  { to: '/ussd', icon: Phone, title: 'Survivor · basic phone', text: 'Simulated USSD menu (*889#), aggregator request format. No internet needed.' },
   { to: '/dashboard', icon: LayoutDashboard, title: 'Caseworker console', text: 'Live alerts, encrypted cases, AI brief, grants, referrals.', login: 'hana' },
   { to: '/provider', icon: Stethoscope, title: 'Service provider portal', text: 'One-Stop Centre / legal aid accept and complete referrals.', login: 'osc · legal' },
-  { to: '/branch', icon: Building2, title: 'Bank branch', text: 'Discreet referral from the code phrase; pay out cash codes.', login: 'teller' },
+  { to: '/branch', icon: Building2, title: 'Partner service point', text: 'Discreet referral from the code phrase; redeem voucher codes (simulated).', login: 'teller' },
   { to: '/admin', icon: BarChart3, title: 'Programme admin', text: 'Anonymous impact data, verified directory, audit log.', login: 'admin' },
   { to: '/fund', icon: HeartHandshake, title: 'Round-up fund', text: 'Customers give a few birr per purchase to the emergency fund.' },
 ]
@@ -34,10 +34,10 @@ export default function Launcher() {
       <div className="mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-12">
         <div className="flex flex-col items-start justify-between gap-6 lg:flex-row lg:gap-8">
           <div className="max-w-2xl">
-            <p className="text-xs font-semibold uppercase tracking-[0.25em] text-clay-600">Biruh-Enat Hackathon 2026 · Track 01</p>
-            <h1 className="mt-3 font-display text-5xl leading-[1.02] text-forest-950 sm:text-6xl">Mewcha <span className="am text-4xl text-gold-600 sm:text-5xl">መውጫ</span></h1>
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted">Biruh-Enat Hackathon 2026 · Track 01</p>
+            <h1 className="mt-3 font-display text-5xl leading-[1.02] text-forest-950 sm:text-6xl">Mewcha <span className="am text-4xl text-forest-700 sm:text-5xl">መውጫ</span></h1>
             <p className="mt-4 text-lg leading-relaxed text-ink/80 sm:text-xl">
-              A way out, hidden inside the bank she already uses. Safe help-seeking, consent-based referrals to every service she needs, emergency money even without an account, and a path to her own income.
+              A way out, behind an ordinary-looking banking screen. Safe help-seeking, consent-based referrals to every service she needs, an assistance wallet for emergency and recovery grants, and a path to her own income.
             </p>
           </div>
           <Link to="/stage" className="group flex w-full shrink-0 items-center gap-3 rounded-2xl bg-forest-900 px-6 py-5 sm:w-auto lg:mt-6 text-sand-50 shadow-lg transition hover:bg-forest-800">
@@ -82,7 +82,7 @@ export default function Launcher() {
           <div><p className="font-display text-lg text-forest-950">Private by default</p><p className="mt-1 text-muted">Answers are encrypted on her phone. The case-file key is unwrapped only in the caseworker's browser. Providers see only what she consents to share.</p></div>
           <div><p className="font-display text-lg text-forest-950">Connected services</p><p className="mt-1 text-muted">One-Stop Centres, legal aid, health, counselling, safe houses and MoLS training, with referrals tracked to completion. She tells her story once.</p></div>
         </div>
-        <p className="mt-10 flex items-center gap-2 text-xs text-muted"><ShieldCheck size={14} className="text-forest-700" /> Synthetic data only · every organisation and person shown is fictional · concept for Enat Bank, not affiliated</p>
+        <p className="mt-10 flex items-center gap-2 text-xs text-muted"><ShieldCheck size={14} className="text-forest-700" /> Synthetic data only · every organisation and person shown is fictional · prototype: payments, USSD and SMS are simulated</p>
       </div>
     </div>
   )

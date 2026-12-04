@@ -1,26 +1,15 @@
-import { useState } from 'react'
-import { X, LifeBuoy, Lock, Check, ShieldCheck, MessageCircleQuestion } from 'lucide-react'
-import { api } from '../lib/api'
+import { X, LifeBuoy, Lock, Check, ShieldCheck, MessageCircleQuestion, Wallet, Sprout } from 'lucide-react'
 import { etb0, timeAgo } from '../lib/i18n'
-import { Progress } from './PublicGoals'
 
 const STEPS = ['requested', 'supported', 'sheltered', 'training', 'independent']
+const STATUS_TONE = { pending: 'bg-gold-100 text-gold-600', approved: 'bg-forest-100 text-forest-700', rejected: 'bg-sand-200 text-muted' }
 
-// The hidden area. Titled like a normal "Savings goals" page on purpose,
+// The private support area. Its header reads like an ordinary "Savings goals" page on purpose,
 // so a quick glance over her shoulder reveals nothing unusual.
 export default function SecretHome({ priv, t, lang, go, onExit }) {
-  const [adding, setAdding] = useState(false)
-  const [amount, setAmount] = useState('')
-  const [err, setErr] = useState('')
   const current = STEPS.indexOf(priv.pathway)
   const am = lang === 'am'
-
-  async function add(n) {
-    const v = Number(n)
-    if (!v || v <= 0) return
-    try { await api('/s/pot', { method: 'POST', body: { amount: v } }); setAdding(false); setAmount(''); setErr('') }
-    catch (e) { setErr(e.message) }
-  }
+  const statusLabel = { pending: t.statusPending, approved: t.statusApproved, rejected: t.statusRejected }
 
   return (
     <div className={`flex h-full flex-col bg-sand-50 ${am ? 'am' : ''}`}>
@@ -35,33 +24,6 @@ export default function SecretHome({ priv, t, lang, go, onExit }) {
       </header>
 
       <div className="no-scrollbar flex-1 space-y-3 overflow-y-auto p-4">
-        <div className="rounded-2xl bg-white p-4 shadow-sm">
-          <div className="flex items-start justify-between">
-            <p className="font-semibold">{priv.pot.name}</p>
-            <span className="rounded-full bg-gold-100 px-2 py-0.5 text-[10px] font-semibold text-gold-600">{t.personal}</span>
-          </div>
-          <p className="mt-1 font-display text-[26px] leading-tight text-forest-800">{etb0(priv.pot.amount)}</p>
-          <Progress value={priv.pot.amount / priv.pot.target} />
-          <p className="mt-1 text-[11px] text-muted">{priv.pot.amount >= priv.pot.target ? (am ? 'ግቡ ተሳክቷል ✓' : 'Goal reached ✓') : `${t.goal} ${etb0(priv.pot.target)}`}</p>
-          {adding ? (
-            <div className="mt-3 space-y-2">
-              <div className="flex gap-2">
-                {[50, 100, 200].map((n) => (
-                  <button key={n} onClick={() => add(n)} className="flex-1 rounded-lg border border-sand-300 py-1.5 text-sm font-medium hover:bg-sand-100">{n}</button>
-                ))}
-              </div>
-              <div className="flex gap-2">
-                <input inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value.replace(/\D/g, ''))}
-                  placeholder={t.amount} className="min-w-0 flex-1 rounded-lg border border-sand-300 px-3 py-1.5 text-sm outline-none focus:border-forest-600" />
-                <button onClick={() => add(amount)} className="rounded-lg bg-forest-800 px-4 text-sm font-semibold text-sand-50">{t.save}</button>
-              </div>
-              {err && <p className="text-xs text-danger-700">{err}</p>}
-            </div>
-          ) : (
-            <button onClick={() => setAdding(true)} className="mt-3 w-full rounded-xl bg-sand-100 py-2 text-sm font-semibold text-forest-800 hover:bg-sand-200">+ {t.addMoney}</button>
-          )}
-        </div>
-
         <div className="grid grid-cols-[1.4fr_1fr] gap-2">
           <button onClick={() => go('help')} className="flex items-center justify-center gap-2 rounded-2xl bg-clay-600 py-3.5 font-semibold text-white shadow-sm hover:bg-clay-700">
             <LifeBuoy size={18} /> {t.needHelp}
@@ -69,6 +31,39 @@ export default function SecretHome({ priv, t, lang, go, onExit }) {
           <button onClick={() => go('guide')} className="flex items-center justify-center gap-1.5 rounded-2xl border-2 border-forest-800 bg-white py-3 text-[13px] font-semibold text-forest-800 hover:bg-forest-100">
             <MessageCircleQuestion size={16} /> {am ? 'ጠይቂ' : 'Ask'}
           </button>
+        </div>
+
+        <div className="rounded-2xl bg-white p-4 shadow-sm" data-testid="wallet">
+          <div className="flex items-start justify-between">
+            <p className="flex items-center gap-1.5 font-semibold"><Wallet size={16} className="text-forest-700" /> {t.wallet}</p>
+          </div>
+          <p className="mt-1 font-display text-[26px] leading-tight text-forest-800">{etb0(priv.wallet.balance)}</p>
+          <p className="text-[11px] text-muted">{t.walletNote}</p>
+          {priv.wallet.entries.length === 0 ? <p className="mt-2 text-[12px] text-muted">{t.walletEmpty}</p> : (
+            <ul className="mt-2 divide-y divide-sand-200">
+              {priv.wallet.entries.slice(0, 4).map((e) => (
+                <li key={e.id} className="flex items-center justify-between py-1.5 text-[12.5px]">
+                  <span>{e.kind === 'emergency' ? t.emergencyGrant : t.recoveryGrant}<span className="block text-[10px] text-muted">{timeAgo(e.ts, lang)}</span></span>
+                  <span className="font-semibold text-forest-700">+{e.amount.toLocaleString()}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {priv.pathway !== 'none' && (
+            <button onClick={() => go('recovery')} className="mt-3 flex w-full items-center justify-center gap-1.5 rounded-xl bg-sand-100 py-2 text-sm font-semibold text-forest-800 hover:bg-sand-200">
+              <Sprout size={15} /> {t.recoveryAsk}
+            </button>
+          )}
+          {priv.recovery.length > 0 && (
+            <ul className="mt-2 space-y-1">
+              {priv.recovery.slice(0, 3).map((g) => (
+                <li key={g.id} className="flex items-center justify-between gap-2 text-[12px]">
+                  <span className="truncate">{t.purposes[g.purpose]} · {g.amount.toLocaleString()}</span>
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${STATUS_TONE[g.status]}`}>{statusLabel[g.status]}</span>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
 
         <div className="rounded-2xl bg-white p-4 shadow-sm">
@@ -98,7 +93,7 @@ export default function SecretHome({ priv, t, lang, go, onExit }) {
           <ul className="space-y-2.5">
             {priv.messages.slice(0, 5).map((m) => (
               <li key={m.id} className="slide-in rounded-xl bg-forest-100/60 p-3 text-[13px] leading-snug">
-                {m.text}<span className="mt-1 block text-[10px] text-muted">{timeAgo(m.ts)}</span>
+                {m.text[lang] ?? m.text.en}<span className="mt-1 block text-[10px] text-muted">{timeAgo(m.ts, lang)}</span>
               </li>
             ))}
           </ul>

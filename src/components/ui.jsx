@@ -26,5 +26,5 @@ export function StatusPill({ status }) {
 }
 
 export function Card({ className = '', children }) {
-  return <div className={`rounded-2xl border border-sand-200 bg-white shadow-[0_1px_2px_rgba(28,35,33,0.04)] ${className}`}>{children}</div>
+  return <div className={`rounded-2xl border border-sand-200 bg-white shadow-[0_1px_2px_rgba(15,27,45,0.05)] ${className}`}>{children}</div>
 }

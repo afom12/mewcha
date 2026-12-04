@@ -5,7 +5,7 @@ import { api } from '../lib/api'
 import { clearSessionKey } from '../lib/crypto'
 
 const LEFT = [['phone', 'Selam’s phone', '/phone?frame=1'], ['ussd', 'Basic phone', '/ussd'], ['fund', 'Fund', '/fund?frame=1']]
-const RIGHT = [['dashboard', 'Caseworker'], ['provider', 'Provider'], ['branch', 'Branch'], ['admin', 'Impact']]
+const RIGHT = [['dashboard', 'Caseworker'], ['provider', 'Provider'], ['branch', 'Service point'], ['admin', 'Impact']]
 
 function Tabs({ items, value, onChange }) {
   return (
@@ -34,7 +34,7 @@ export default function StagePage() {
     <div className="flex h-full flex-col overflow-y-auto bg-forest-950 lg:overflow-hidden">
       <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-sand-100 sm:gap-3 sm:px-5">
         <Link to="/" className="rounded-md p-1.5 hover:bg-white/10" aria-label="Home"><ArrowLeft size={18} /></Link>
-        <p className="font-display text-lg text-sand-50">Mewcha <span className="am text-gold-500">መውጫ</span></p>
+        <p className="font-display text-lg text-sand-50">Mewcha <span className="am text-forest-200">መውጫ</span></p>
         <Tabs items={LEFT} value={left} onChange={setLeft} />
         <span className="hidden text-forest-200 sm:inline">⇄</span>
         <Tabs items={RIGHT} value={right} onChange={setRight} />

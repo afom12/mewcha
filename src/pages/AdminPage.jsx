@@ -4,10 +4,10 @@ import { api, useLive } from '../lib/api'
 import { etb0, clock } from '../lib/i18n'
 import { Card } from '../components/ui'
 
-const CHANNEL = { app: 'Mobile app', ussd: 'Basic phone (USSD)', branch: 'Bank branch', duress: 'Danger PIN', hold: 'Hold-for-help' }
+const CHANNEL = { app: 'Mobile app', ussd: 'Basic phone (USSD)', branch: 'Partner service point', duress: 'Danger PIN', hold: 'Hold-for-help' }
 const PRIORITY = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low' }
 const STATUS = { new: 'New', contacted: 'Contacted', supported: 'Grant sent', sheltered: 'Safe house', training: 'Training', independent: 'Independent' }
-const METHOD = { pot: 'Hidden savings', cash: 'Cash code', mobile: 'Mobile money' }
+const METHOD = { wallet: 'Assistance wallet', cash: 'Voucher code', mobile: 'Mobile money' }
 const TYPE = { one_stop: 'One-Stop Centre', legal: 'Legal aid', psychosocial: 'Counselling', health: 'Health care', shelter: 'Safe house', livelihood: 'Skills & work' }
 
 export default function AdminPage({ me, logout }) {
@@ -34,16 +34,18 @@ export default function AdminPage({ me, logout }) {
 }
 
 function Impact() {
-  const { data: d } = useLive('/admin/impact', ['cases', 'referrals', 'fund', 'alerts'])
+  const { data: d } = useLive('/admin/impact', ['cases', 'referrals', 'fund', 'alerts', 'survivor'])
   if (!d) return <Loader2 className="mx-auto animate-spin text-forest-700" />
   const kpis = [
     ['Requests for help', d.totals.requests],
     ['Median time to first action', d.medianMinutesToFirstAction == null ? '–' : `${d.medianMinutesToFirstAction} min`],
     ['Referrals completed', `${d.referrals.completionRate}%`],
-    ['Emergency money paid', etb0(d.grants.amount)],
+    ['Emergency grants (simulated)', etb0(d.grants.amount)],
+    ['Recovery grants approved', `${d.recovery.approved} · ${etb0(d.recovery.amount)}`],
+    ['Recovery requests waiting', d.recovery.pending],
     ['Reached training or independence', d.totals.training + d.totals.independent],
-    ['Silent alerts handled', d.totals.alerts],
-    ['Cash codes collected', `${d.cashCodes.collected} / ${d.cashCodes.issued}`],
+    ['Danger alerts handled', d.totals.alerts],
+    ['Voucher codes redeemed', `${d.cashCodes.collected} / ${d.cashCodes.issued}`],
     ['Mewcha Fund balance', etb0(d.fund.total)],
   ]
   return (

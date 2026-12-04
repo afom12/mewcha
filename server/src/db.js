@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS survivors (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, phone TEXT UNIQUE NOT NULL, account_no TEXT NOT NULL,
   pin_normal TEXT NOT NULL, pin_secret TEXT NOT NULL, pin_duress TEXT NOT NULL,
-  balance REAL NOT NULL DEFAULT 0, pot_name TEXT NOT NULL, pot_amount REAL NOT NULL DEFAULT 0, pot_target REAL NOT NULL,
+  balance REAL NOT NULL DEFAULT 0, wallet_balance REAL NOT NULL DEFAULT 0,
   safety_plan_seen INTEGER NOT NULL DEFAULT 0, failed_attempts INTEGER NOT NULL DEFAULT 0, locked_until INTEGER
 );
 CREATE TABLE IF NOT EXISTS devices (
@@ -59,6 +59,15 @@ CREATE TABLE IF NOT EXISTS transactions (
 );
 CREATE TABLE IF NOT EXISTS goals (
   id TEXT PRIMARY KEY, survivor_id TEXT NOT NULL, name TEXT NOT NULL, amount REAL NOT NULL, target REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS wallet_entries (
+  id TEXT PRIMARY KEY, survivor_id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('emergency','recovery')),
+  amount REAL NOT NULL, label TEXT NOT NULL, ts INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS grant_requests (
+  id TEXT PRIMARY KEY, case_id TEXT NOT NULL, survivor_id TEXT NOT NULL, purpose TEXT NOT NULL, amount REAL NOT NULL,
+  note TEXT, status TEXT NOT NULL DEFAULT 'pending', decided_by TEXT, decision_note TEXT,
+  created_at INTEGER NOT NULL, decided_at INTEGER
 );
 CREATE TABLE IF NOT EXISTS messages (
   id TEXT PRIMARY KEY, survivor_id TEXT NOT NULL, text TEXT NOT NULL, ts INTEGER NOT NULL
@@ -111,12 +120,22 @@ CREATE INDEX IF NOT EXISTS idx_referrals_case ON referrals(case_id);
 `
 
 // Children before parents, so foreign keys are never violated.
-const TABLES = ['devices', 'transactions', 'goals', 'messages', 'case_events', 'alerts', 'referrals', 'cash_codes', 'cases',
+const TABLES = ['devices', 'transactions', 'goals', 'messages', 'wallet_entries', 'grant_requests', 'case_events', 'alerts', 'referrals', 'cash_codes', 'cases',
   'survivors', 'users', 'services', 'org_keys', 'fund', 'donations', 'customers', 'audit']
 
+// Bump when the schema changes: an older local database is rebuilt (it only ever holds demo data).
+const SCHEMA_VERSION = 2
+
 export async function migrate() {
+  const v = Number((await db.execute('PRAGMA user_version')).rows[0].user_version)
+  if (v !== SCHEMA_VERSION) {
+    await db.execute('PRAGMA foreign_keys = OFF')
+    for (const t of TABLES) await db.execute(`DROP TABLE IF EXISTS ${t}`)
+    await db.execute('PRAGMA foreign_keys = ON')
+  }
   const statements = SCHEMA.split(';').map((s) => s.trim()).filter(Boolean)
   await db.batch(statements, 'write')
+  if (v !== SCHEMA_VERSION) await db.execute(`PRAGMA user_version = ${SCHEMA_VERSION}`)
 }
 
 export async function wipe() {

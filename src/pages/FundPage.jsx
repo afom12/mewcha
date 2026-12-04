@@ -28,7 +28,7 @@ function FundApp() {
     <div className="flex h-full flex-col bg-sand-50">
       <header className="flex items-center gap-2.5 bg-forest-900 px-5 py-4 text-sand-50">
         <BankMark size={28} />
-        <div><p className="font-semibold leading-tight">Give back</p><p className="text-[11px] text-forest-200">{fund.customer.name} · Enat Bank</p></div>
+        <div><p className="font-semibold leading-tight">Give back</p><p className="text-[11px] text-forest-200">{fund.customer.name} · simulated</p></div>
       </header>
 
       <div className="no-scrollbar flex-1 space-y-3 overflow-y-auto p-4">
@@ -83,7 +83,7 @@ export default function FundPage() {
     <div className="paper flex h-full min-h-full items-center justify-center gap-12 overflow-hidden p-4">
       {!force && (
         <div className="hidden max-w-sm lg:block">
-          <p className="text-xs font-semibold uppercase tracking-widest text-clay-600">Part 3 · Community fund</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted">Part 3 · Community fund</p>
           <h1 className="mt-2 font-display text-4xl leading-tight text-forest-950">Every customer can help, 3 birr at a time.</h1>
           <p className="mt-4 text-muted">Switch on round-ups, then tap a purchase. Watch the fund total change here and on the caseworker dashboard at the same moment.</p>
         </div>

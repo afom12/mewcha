@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { all, one, transaction } from '../db.js'
 import { requireRole } from '../auth.js'
 import { randomId, sha256, sixDigitCode } from '../security.js'
-import { event, message, touchFirstAction, SERVICE_TYPE_LABEL } from '../ops.js'
+import { event, message, touchFirstAction, SERVICE_TYPE_LABEL, SERVICE_TYPE_AM, RECOVERY_PURPOSES } from '../ops.js'
 import { publish } from '../events.js'
 import { audit } from '../audit.js'
 import { caseBrief } from '../ai.js'
@@ -26,9 +26,13 @@ r.get('/overview', async (req, res) => {
   cases.sort((a, b) => done(a.status) - done(b.status) || RANK[b.level] - RANK[a.level] || b.createdAt - a.createdAt)
   const alerts = await all('SELECT a.*, c.display_name AS name FROM alerts a JOIN cases c ON c.id = a.case_id ORDER BY a.ts DESC LIMIT 30')
   const fund = await one('SELECT total FROM fund WHERE id = 1')
+  const pending = await all(`SELECT case_id FROM grant_requests WHERE status = 'pending'`)
+  const pendingSet = new Set(pending.map((p) => p.case_id))
+  for (const c of cases) c.recoveryPending = pendingSet.has(c.id)
   res.json({
     cases, alerts,
     stats: {
+      recoveryPending: pending.length,
       newRequests: cases.filter((c) => c.status === 'new').length,
       criticalOpen: cases.filter((c) => c.level === 'critical' && c.status !== 'independent').length,
       inShelter: cases.filter((c) => c.status === 'sheltered').length,
@@ -46,11 +50,14 @@ r.get('/cases/:id', async (req, res) => {
   const code = await one('SELECT status, expires_at AS expiresAt, paid_at AS paidAt, branch FROM cash_codes WHERE case_id = ?', [c.id])
   const shelter = c.shelter_service_id ? await one('SELECT name, area FROM services WHERE id = ?', [c.shelter_service_id]) : null
   const openAlert = await one('SELECT id FROM alerts WHERE case_id = ? ORDER BY ts DESC LIMIT 1', [c.id])
+  const recovery = await all(`SELECT id, purpose, amount, note, status, decided_by AS decidedBy, decision_note AS decisionNote, created_at AS createdAt
+                              FROM grant_requests WHERE case_id = ? ORDER BY created_at DESC`, [c.id])
   res.json({
     id: c.id, name: c.display_name, channel: c.channel, isCustomer: !!c.survivor_id, status: c.status, contacted: !!c.contacted,
     risk: { level: c.risk_level, score: c.risk_score, max: c.risk_max }, safeTime: c.safe_time,
     encrypted: c.encrypted ? JSON.parse(c.encrypted) : null, grant: c.grant_amount,
     payout: c.payout ? JSON.parse(c.payout) : null, cashCode: code, shelter, createdAt: c.created_at, hasAlert: !!openAlert,
+    recovery: recovery.map((g) => ({ ...g, purposeLabel: RECOVERY_PURPOSES[g.purpose]?.[0] ?? g.purpose })),
     events, referrals: referrals.map((x) => ({ ...x, needs: JSON.parse(x.needs), typeLabel: SERVICE_TYPE_LABEL[x.type] })),
   })
 })
@@ -74,11 +81,12 @@ r.post('/cases/:id/contacted', async (req, res) => {
 
 const grantSchema = z.object({
   amount: z.union([z.literal(1500), z.literal(3000), z.literal(5000)]),
-  method: z.enum(['pot', 'cash', 'mobile']),
+  method: z.enum(['wallet', 'cash', 'mobile']),
   phone: z.string().regex(/^0?[79]\d{8}$/).optional(),
 })
 
 // Emergency grant: a human decision, paid from the community fund in one transaction.
+// All payouts are SIMULATED in this prototype: no real money moves.
 r.post('/cases/:id/grant', async (req, res) => {
   const body = grantSchema.safeParse(req.body)
   if (!body.success) return res.status(400).json({ error: 'Invalid grant' })
@@ -89,7 +97,7 @@ r.post('/cases/:id/grant', async (req, res) => {
       const c = await tx.one('SELECT * FROM cases WHERE id = ?', [req.params.id])
       if (!c) throw new Error('Case not found')
       if (c.grant_amount) throw new Error('A grant was already approved for this case')
-      if (method === 'pot' && !c.survivor_id) throw new Error('She has no bank account. Use a cash code or mobile money.')
+      if (method === 'wallet' && !c.survivor_id) throw new Error('She has no app account. Use a voucher code or mobile money.')
       const fund = await tx.one('SELECT total FROM fund WHERE id = 1')
       if (fund.total < amount) throw new Error('Not enough money in the fund')
       const now = Date.now()
@@ -101,19 +109,24 @@ r.post('/cases/:id/grant', async (req, res) => {
         payout.expiresAt = now + 72 * 3600_000
         await tx.run('INSERT INTO cash_codes (id, code_hash, case_id, amount, created_at, expires_at) VALUES (?,?,?,?,?,?)',
           [randomId('C'), sha256(code), c.id, amount, now, payout.expiresAt])
-        await event(tx, c.id, actor(req), `Emergency grant ${amount.toLocaleString()} ETB approved · cash code issued (valid 72 h, any branch)`)
-        await message(tx, c.survivor_id, `Support approved: ${amount.toLocaleString()} ETB. Collect it in cash at any Enat Bank branch with code ${code}. Valid for 72 hours. No account or ID needed.`)
+        await event(tx, c.id, actor(req), `Emergency grant ${amount.toLocaleString()} ETB approved · voucher code issued (valid 72 h, any partner service point)`)
+        await message(tx, c.survivor_id,
+          `Emergency support approved: ${amount.toLocaleString()} ETB. Collect it at a partner service point with code ${code} within 72 hours. No account or ID needed.`,
+          `የአስቸኳይ ድጋፍ ጸድቋል፦ ${amount.toLocaleString()} ብር። በ72 ሰዓት ውስጥ በአጋር አገልግሎት መስጫ ቦታ በኮድ ${code} ውሰጂ። ሂሳብ ወይም መታወቂያ አያስፈልግም።`)
       } else if (method === 'mobile') {
         const p = phone.replace(/^0/, '')
         payout.phoneMasked = `0${p[0]}•• ••• ${p.slice(-3)}`
         await event(tx, c.id, actor(req), `Emergency grant ${amount.toLocaleString()} ETB approved · sent to mobile money ${payout.phoneMasked}`)
-        await message(tx, c.survivor_id, `Support approved: ${amount.toLocaleString()} ETB was sent to the mobile money number you chose.`)
+        await message(tx, c.survivor_id,
+          `Emergency support approved: ${amount.toLocaleString()} ETB was sent to the mobile money number you chose.`,
+          `የአስቸኳይ ድጋፍ ጸድቋል፦ ${amount.toLocaleString()} ብር ወደ መረጥሽው የሞባይል ገንዘብ ቁጥር ተልኳል።`)
       } else {
-        const s = await tx.one('SELECT pot_name FROM survivors WHERE id = ?', [c.survivor_id])
-        await tx.run('UPDATE survivors SET pot_amount = pot_amount + ? WHERE id = ?', [amount, c.survivor_id])
-        await tx.run('INSERT INTO transactions VALUES (?,?,?,?,?,?)', [randomId('t'), c.survivor_id, `${s.pot_name} refund`, amount, 0, now])
-        await event(tx, c.id, actor(req), `Emergency grant ${amount.toLocaleString()} ETB approved · added to hidden savings`)
-        await message(tx, c.survivor_id, `Support approved: ${amount.toLocaleString()} ETB was added to your ${s.pot_name} goal. It shows as "${s.pot_name} refund".`)
+        await tx.run('UPDATE survivors SET wallet_balance = wallet_balance + ? WHERE id = ?', [amount, c.survivor_id])
+        await tx.run('INSERT INTO wallet_entries VALUES (?,?,?,?,?,?)', [randomId('w'), c.survivor_id, 'emergency', amount, 'Emergency grant', now])
+        await event(tx, c.id, actor(req), `Emergency grant ${amount.toLocaleString()} ETB approved · added to her assistance wallet`)
+        await message(tx, c.survivor_id,
+          `Emergency support approved: ${amount.toLocaleString()} ETB was added to your assistance wallet.`,
+          `የአስቸኳይ ድጋፍ ጸድቋል፦ ${amount.toLocaleString()} ብር ወደ የድጋፍ ቦርሳሽ ገብቷል።`)
       }
       await tx.run(`UPDATE cases SET grant_amount = ?, payout = ?, status = CASE WHEN status IN ('new','contacted') THEN 'supported' ELSE status END WHERE id = ?`,
         [amount, JSON.stringify(payout), c.id])
@@ -141,7 +154,9 @@ r.post('/cases/:id/shelter', async (req, res) => {
       await tx.run(`UPDATE cases SET shelter_service_id = ?, status = 'sheltered' WHERE id = ?`, [sh.id, req.params.id])
       await touchFirstAction(tx, req.params.id)
       await event(tx, req.params.id, actor(req), `Safe house "${sh.name}" (${sh.area}) assigned`)
-      await message(tx, c.survivor_id, `A safe place is ready (code: ${sh.name}). Your helper will tell you the address by phone. It is never shown in the app.`)
+      await message(tx, c.survivor_id,
+        `A safe place is ready (code: ${sh.name}). Your helper will tell you the address by phone. It is never shown in the app.`,
+        `አስተማማኝ ማረፊያ ተዘጋጅቷል (ኮድ፦ ${sh.name})። ረዳትሽ አድራሻውን በስልክ ይነግርሻል፤ በመተግበሪያው ላይ በጭራሽ አይታይም።`)
     })
     await audit(actor(req), 'caseworker', `Assigned safe house for ${req.params.id}`)
     publish('cases', 'services', 'survivor')
@@ -159,9 +174,13 @@ r.post('/cases/:id/pathway', async (req, res) => {
     await tx.run('UPDATE cases SET status = ?, updated_at = ? WHERE id = ?', [status.data, Date.now(), req.params.id])
     const text = status.data === 'training' ? 'Enrolled in skills training (Ministry of Labor and Skills)' : 'Independent: job or business secured, case closed safely'
     await event(tx, req.params.id, actor(req), text)
-    await message(tx, c.survivor_id, status.data === 'training'
-      ? 'Next step: you are enrolled in a skills training programme. Your helper will share the details.'
-      : 'Congratulations. Your case is closed safely. You can always ask for help again.')
+    if (status.data === 'training') {
+      await message(tx, c.survivor_id, 'Next step: you are enrolled in a skills training programme. Your helper will share the details.',
+        'ቀጣይ ደረጃ፦ በክህሎት ስልጠና ፕሮግራም ተመዝግበሻል። ረዳትሽ ዝርዝሩን ያካፍልሻል።')
+    } else {
+      await message(tx, c.survivor_id, 'Congratulations. Your case is closed safely. You can always ask for help again.',
+        'እንኳን ደስ አለሽ። ጉዳይሽ በሰላም ተዘግቷል። በማንኛውም ጊዜ እንደገና እርዳታ መጠየቅ ትችያለሽ።')
+    }
   })
   publish('cases', 'survivor')
   res.status(204).end()
@@ -194,12 +213,49 @@ r.post('/cases/:id/referrals', async (req, res) => {
         [rid, c.id, s.id, alias, JSON.stringify(body.data.needs), body.data.urgency, c.safe_time, body.data.summary, now, 'sent', null, req.user.id, now, now])
       await touchFirstAction(tx, c.id)
       await event(tx, c.id, actor(req), `Referral sent to ${s.name} with her consent`)
-      await message(tx, c.survivor_id, `Your helper connected you with ${SERVICE_TYPE_LABEL[s.type].toLowerCase()} support. They will only contact you at your safe time.`)
+      await message(tx, c.survivor_id,
+        `Your helper connected you with ${SERVICE_TYPE_LABEL[s.type].toLowerCase()} support. They will only contact you at your safe time.`,
+        `ረዳትሽ ከ${SERVICE_TYPE_AM[s.type]} አገልግሎት ጋር አገናኝቶሻል። የሚያገኙሽ በመረጥሽው አመቺ ሰዓት ብቻ ነው።`)
       return rid
     })
     await audit(actor(req), 'caseworker', `Referral ${id} sent (consent recorded)`)
     publish('cases', 'referrals', 'survivor')
     res.json({ id })
+  } catch (e) {
+    res.status(400).json({ error: e.message })
+  }
+})
+
+// Recovery grant decision: always a human. Approved money goes to her assistance wallet (simulated).
+r.post('/cases/:id/recovery/:rid', async (req, res) => {
+  const body = z.object({ decision: z.enum(['approved', 'rejected']), note: z.string().max(300).optional() }).safeParse(req.body)
+  if (!body.success) return res.status(400).json({ error: 'Choose approve or reject' })
+  try {
+    await transaction(async (tx) => {
+      const g = await tx.one(`SELECT * FROM grant_requests WHERE id = ? AND case_id = ? AND status = 'pending'`, [req.params.rid, req.params.id])
+      if (!g) throw new Error('Request not found or already decided')
+      const [en, am] = RECOVERY_PURPOSES[g.purpose]
+      if (body.data.decision === 'approved') {
+        const fund = await tx.one('SELECT total FROM fund WHERE id = 1')
+        if (fund.total < g.amount) throw new Error('Not enough money in the fund')
+        await tx.run('UPDATE fund SET total = total - ? WHERE id = 1', [g.amount])
+        await tx.run('UPDATE survivors SET wallet_balance = wallet_balance + ? WHERE id = ?', [g.amount, g.survivor_id])
+        await tx.run('INSERT INTO wallet_entries VALUES (?,?,?,?,?,?)', [randomId('w'), g.survivor_id, 'recovery', g.amount, `Recovery grant: ${en}`, Date.now()])
+        await message(tx, g.survivor_id,
+          `Recovery support approved: ${g.amount.toLocaleString()} ETB for ${en} was added to your assistance wallet.`,
+          `የማገገሚያ ድጋፍ ጸድቋል፦ ለ${am} ${g.amount.toLocaleString()} ብር ወደ የድጋፍ ቦርሳሽ ገብቷል።`)
+      } else {
+        await message(tx, g.survivor_id,
+          'Your recovery request was not approved this time. Your helper will talk with you about other options.',
+          'የማገገሚያ ጥያቄሽ በዚህ ጊዜ አልጸደቀም። ረዳትሽ ስለ ሌሎች አማራጮች ያነጋግርሻል።')
+      }
+      await tx.run('UPDATE grant_requests SET status = ?, decided_by = ?, decision_note = ?, decided_at = ? WHERE id = ?',
+        [body.data.decision, req.user.name, body.data.note ?? null, Date.now(), g.id])
+      await event(tx, g.case_id, actor(req), `Recovery grant ${g.amount.toLocaleString()} ETB (${en}) ${body.data.decision}`)
+    })
+    await audit(actor(req), 'caseworker', `Recovery request ${req.params.rid} ${body.data.decision}`)
+    publish('cases', 'fund', 'survivor')
+    res.status(204).end()
   } catch (e) {
     res.status(400).json({ error: e.message })
   }

@@ -5,7 +5,7 @@ import { api } from '../lib/api'
 const TITLES = {
   caseworker: { title: 'Caseworker console', user: 'hana' },
   provider: { title: 'Service provider portal', user: 'osc' },
-  teller: { title: 'Branch staff portal', user: 'teller' },
+  teller: { title: 'Partner service point', user: 'teller' },
   admin: { title: 'Programme admin', user: 'admin' },
 }
 

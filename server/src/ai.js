@@ -70,7 +70,7 @@ function clampBrief(o) {
 export function offlineBrief({ answers = {}, note = '', channel, status, safeTime, hasAlert, grant, shelter, referrals = [] }) {
   const yes = Object.entries(answers).filter(([, v]) => v === true).map(([k]) => Q[k]).filter(Boolean)
   const critical = ['threatToKill', 'weapon', 'choked'].filter((k) => answers[k] === true)
-  const via = { app: 'the mobile app', ussd: 'a basic phone (USSD)', branch: 'a bank branch', duress: 'the danger PIN', hold: 'hold-for-help' }[channel] ?? channel
+  const via = { app: 'the survivor app', ussd: 'a basic phone (USSD)', branch: 'a partner service point', duress: 'the danger PIN', hold: 'hold-for-help' }[channel] ?? channel
   const summary = [
     `Request came through ${via}.`,
     yes.length ? `She reported that ${yes.join(', ')}.` : 'No detailed answers yet.',
@@ -87,7 +87,7 @@ export function offlineBrief({ answers = {}, note = '', channel, status, safeTim
   const steps = []
   if (hasAlert) steps.push('Do not call her now. Follow the safety plan and wait for a safe contact.')
   else if (status === 'new' && safeTime) steps.push(`Make the safe call in the ${safeTime}, using the savings-goal cover line.`)
-  if (!grant) steps.push(safeTime ? 'Consider an emergency grant; ask which payout is safest for her.' : 'Consider a cash-code grant she can collect at a branch (no account needed).')
+  if (!grant) steps.push(safeTime ? 'Consider an emergency grant; ask which payout is safest for her.' : 'Consider a voucher-code grant she can collect at a service point (no account needed).')
   if (!shelter && (answers.leaveToday || critical.length)) steps.push('Check safe-house availability today.')
   if (!referrals.some((r) => r.type === 'health') && (answers.choked || /injur|hurt|wrist|pain/i.test(note))) steps.push('Offer a health referral (with her consent).')
   if (!referrals.some((r) => r.type === 'legal') && /divorce|custody|court|law/i.test(note)) steps.push('Offer a legal aid referral (with her consent).')

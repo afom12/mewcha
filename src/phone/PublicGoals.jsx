@@ -19,7 +19,7 @@ export default function PublicGoals({ bank, t, lang, go }) {
           </div>
         ))}
         <button className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-sand-300 py-4 text-sm font-medium text-muted">
-          <Plus size={16} /> New goal
+          <Plus size={16} /> {t.newGoal}
         </button>
       </div>
     </div>

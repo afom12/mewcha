@@ -15,9 +15,9 @@ export default function BranchPage({ me, logout }) {
     <div className="paper min-h-full">
       <header className="flex flex-wrap items-center gap-3 bg-forest-900 px-4 py-4 text-sand-50 sm:px-8">
         <BankMark size={30} />
-        <div><p className="font-semibold">Branch staff portal</p><p className="text-xs text-forest-200">{me.branch} · Customer service</p></div>
+        <div><p className="font-semibold">Partner service point</p><p className="text-xs text-forest-200">{me.branch} · Front desk</p></div>
         <div className="order-last flex w-full gap-1 rounded-lg bg-white/8 p-1 text-sm lg:order-none lg:ml-8 lg:w-auto">
-          {[['referral', 'Discreet referral'], ['redeem', 'Emergency cash code']].map(([id, label]) => (
+          {[['referral', 'Discreet referral'], ['redeem', 'Voucher code']].map(([id, label]) => (
             <button key={id} onClick={() => setTab(id)} className={`flex-1 rounded-md px-3 py-1.5 font-semibold lg:flex-none ${tab === id ? 'bg-sand-50 text-forest-950' : 'text-sand-100 hover:bg-white/10'}`}>{label}</button>
           ))}
         </div>
@@ -43,7 +43,7 @@ function Referral() {
       // Encrypted on this computer before it is sent.
       const encrypted = await encryptForOrg({
         answers: { leaveToday: form.danger, children: form.children },
-        note: `Branch referral. Safe phone: ${form.safePhone ? 'yes' : 'no, will return to the branch'}. ${form.note}`.trim(),
+        note: `Service point referral. Safe phone: ${form.safePhone ? 'yes' : 'no, will return to the service point'}. ${form.note}`.trim(),
       }, await orgPublicKey('/api/branch/org-key'))
       const { caseId } = await api('/branch/referral', { method: 'POST', body: {
         alias: form.alias || undefined, danger: form.danger, safeTime: form.safePhone ? form.safeTime : null, encrypted,
@@ -56,7 +56,7 @@ function Referral() {
     <div className="mx-auto grid max-w-6xl grid-cols-1 gap-6 p-4 sm:p-8 lg:grid-cols-[1fr_1.2fr]">
       <div className="space-y-4">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-widest text-clay-600">When a customer says</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted">When a customer says</p>
           <p className="mt-2 font-display text-2xl leading-tight text-forest-950 sm:text-3xl">{PHRASE}</p>
           <p className="mt-2 text-sm text-muted">It means she needs help with violence at home. Stay calm and act normally.</p>
         </div>
@@ -139,12 +139,12 @@ function RedeemCash() {
   return (
     <div className="mx-auto grid max-w-5xl grid-cols-1 gap-6 p-4 sm:p-8 lg:grid-cols-[1fr_1.1fr] lg:gap-8">
       <div>
-        <p className="text-xs font-semibold uppercase tracking-widest text-clay-600">No bank account needed</p>
-        <p className="mt-2 font-display text-2xl leading-tight text-forest-950 sm:text-3xl">Emergency cash, collected with a 6-digit code.</p>
-        <p className="mt-3 text-sm text-muted">The caseworker gives her the code during a safe call or in person. She collects the money at any branch within 72 hours, with no account and no ID card. Pay her discreetly like any normal withdrawal.</p>
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted">No account needed</p>
+        <p className="mt-2 font-display text-2xl leading-tight text-forest-950 sm:text-3xl">Emergency support, redeemed with a 6-digit voucher code.</p>
+        <p className="mt-3 text-sm text-muted">The caseworker gives her the code during a safe call or in person. She redeems it at any partner service point within 72 hours, with no account and no ID card. In this prototype the payout is simulated.</p>
         <ul className="mt-5 space-y-2 text-sm">
           <li className="flex gap-2"><ShieldCheck size={16} className="mt-0.5 text-forest-700" /> One-time code, stored only as a hash: it can't be used twice.</li>
-          <li className="flex gap-2"><ShieldCheck size={16} className="mt-0.5 text-forest-700" /> The teller sees only the amount, never her story.</li>
+          <li className="flex gap-2"><ShieldCheck size={16} className="mt-0.5 text-forest-700" /> Front-desk staff see only the amount, never her story.</li>
           <li className="flex gap-2"><ShieldCheck size={16} className="mt-0.5 text-forest-700" /> Every payout is logged for the fund's audit.</li>
         </ul>
       </div>
@@ -152,14 +152,14 @@ function RedeemCash() {
         {paid ? (
           <div className="slide-in py-8 text-center">
             <CheckCircle2 size={52} className="mx-auto text-forest-700" />
-            <p className="mt-4 font-display text-2xl text-forest-950">Paid out {etb0(paid.amount)}</p>
+            <p className="mt-4 font-display text-2xl text-forest-950">Redeemed {etb0(paid.amount)} (simulated)</p>
             <p className="mt-1 text-sm text-muted">Recorded at {clock(paid.at)}. The caseworker can see it was collected.</p>
             <button onClick={() => setPaid(null)} className="mt-6 rounded-lg border border-forest-700 px-4 py-2 text-sm font-semibold text-forest-800">Next code</button>
           </div>
         ) : (
           <div className="space-y-4">
-            <p className="flex items-center gap-2 font-display text-2xl text-forest-950"><Banknote size={22} /> Redeem cash code</p>
-            <input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" placeholder="••••••" aria-label="Cash code"
+            <p className="flex items-center gap-2 font-display text-2xl text-forest-950"><Banknote size={22} /> Redeem voucher code</p>
+            <input value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" placeholder="••••••" aria-label="Voucher code"
               className="w-full rounded-xl border-2 border-sand-300 px-4 py-3 text-center font-mono text-2xl tracking-[0.4em] sm:text-3xl sm:tracking-[0.5em] outline-none focus:border-forest-700" />
             {check && !check.ok && <p className="flex items-center gap-1.5 text-sm text-danger-700"><AlertCircle size={15} /> {check.error}</p>}
             {check?.ok && (
@@ -169,7 +169,7 @@ function RedeemCash() {
                 <p className="mt-1 text-xs text-muted">Valid until {new Date(check.expiresAt).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</p>
               </div>
             )}
-            <button disabled={!check?.ok || busy} onClick={payOut} className="w-full rounded-xl bg-forest-800 py-3 font-semibold text-white hover:bg-forest-900 disabled:bg-sand-300">Pay out in cash</button>
+            <button disabled={!check?.ok || busy} onClick={payOut} className="w-full rounded-xl bg-forest-800 py-3 font-semibold text-white hover:bg-forest-900 disabled:bg-sand-300">Redeem voucher (simulated)</button>
           </div>
         )}
       </Card>

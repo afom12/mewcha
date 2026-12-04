@@ -7,7 +7,7 @@ import { randomId, randomToken, sha256, isEncryptedBox } from '../security.js'
 import {
   setDeviceCookie, deviceSurvivor, setSurvivorSession, clearSurvivorSession, survivorSession,
 } from '../auth.js'
-import { raiseAlert, openCaseFor, pathwayFor, event, message, LEVELS, SAFE_TIMES } from '../ops.js'
+import { raiseAlert, openCaseFor, pathwayFor, event, message, parseMessage, LEVELS, SAFE_TIMES, WHEN, RECOVERY_PURPOSES, RECOVERY_AMOUNTS } from '../ops.js'
 import { publish } from '../events.js'
 import { audit } from '../audit.js'
 import { guide } from '../ai.js'
@@ -105,31 +105,44 @@ const priv = survivorSession({ privateOnly: true })
 
 r.get('/private', priv, async (req, res) => {
   const id = req.survivor.id
-  const s = await one('SELECT balance, pot_name, pot_amount, pot_target, safety_plan_seen FROM survivors WHERE id = ?', [id])
-  const ledger = await all('SELECT id, label, amount, ts FROM transactions WHERE survivor_id = ? AND visible = 0 ORDER BY ts DESC LIMIT 6', [id])
+  const s = await one('SELECT wallet_balance, safety_plan_seen FROM survivors WHERE id = ?', [id])
+  const entries = await all('SELECT id, kind, amount, label, ts FROM wallet_entries WHERE survivor_id = ? ORDER BY ts DESC LIMIT 8', [id])
+  const recovery = await all('SELECT id, purpose, amount, status, created_at AS createdAt FROM grant_requests WHERE survivor_id = ? ORDER BY created_at DESC LIMIT 5', [id])
   const messages = await all('SELECT id, text, ts FROM messages WHERE survivor_id = ? ORDER BY ts DESC LIMIT 8', [id])
   const c = await one('SELECT status FROM cases WHERE survivor_id = ? ORDER BY created_at DESC LIMIT 1', [id])
   res.json({
-    balance: s.balance, pot: { name: s.pot_name, amount: s.pot_amount, target: s.pot_target },
-    ledger, messages, pathway: c ? pathwayFor(c.status) : 'none', safetyPlanSeen: !!s.safety_plan_seen,
+    wallet: { balance: s.wallet_balance, entries },
+    recovery,
+    messages: messages.map((m) => ({ ...m, text: parseMessage(m.text) })),
+    pathway: c ? pathwayFor(c.status) : 'none',
+    safetyPlanSeen: !!s.safety_plan_seen,
   })
 })
 
-r.post('/pot', priv, async (req, res) => {
-  const amount = z.number().int().positive().max(100_000).safeParse(req.body?.amount)
-  if (!amount.success) return res.status(400).json({ error: 'Invalid amount' })
-  const ok = await transaction(async (tx) => {
-    const s = await tx.one('SELECT balance, pot_name FROM survivors WHERE id = ?', [req.survivor.id])
-    if (s.balance < amount.data) return false
-    await tx.run('UPDATE survivors SET balance = balance - ?, pot_amount = pot_amount + ? WHERE id = ?', [amount.data, amount.data, req.survivor.id])
-    // Visible line looks like ordinary saving; the hidden ledger is only in the private area.
-    await tx.run('INSERT INTO transactions VALUES (?,?,?,?,?,?)', [randomId('t'), req.survivor.id, `${s.pot_name} savings`, -amount.data, 1, Date.now()])
-    await tx.run('INSERT INTO transactions VALUES (?,?,?,?,?,?)', [randomId('t'), req.survivor.id, `Added to ${s.pot_name}`, amount.data, 0, Date.now()])
-    return true
-  })
-  if (!ok) return res.status(400).json({ error: 'Not enough balance' })
-  publish('survivor')
-  res.status(204).end()
+// Recovery support (rent, school costs, a small business...). A caseworker approves or rejects it.
+r.post('/recovery', priv, async (req, res) => {
+  const body = z.object({
+    purpose: z.enum(Object.keys(RECOVERY_PURPOSES)),
+    amount: z.number().int().refine((n) => RECOVERY_AMOUNTS.includes(n)),
+    note: z.string().max(300).optional(),
+  }).safeParse(req.body)
+  if (!body.success) return res.status(400).json({ error: 'Choose a purpose and an amount' })
+  try {
+    await transaction(async (tx) => {
+      const c = await openCaseFor(tx, req.survivor.id)
+      if (!c) throw new Error('Please ask for help first, so a helper can review your request.')
+      const pending = await tx.one(`SELECT id FROM grant_requests WHERE case_id = ? AND status = 'pending'`, [c.id])
+      if (pending) throw new Error('You already have a request waiting for review.')
+      await tx.run('INSERT INTO grant_requests (id, case_id, survivor_id, purpose, amount, note, created_at) VALUES (?,?,?,?,?,?,?)',
+        [randomId('G-'), c.id, req.survivor.id, body.data.purpose, body.data.amount, body.data.note ?? null, Date.now()])
+      await event(tx, c.id, 'system', `Recovery support requested: ${body.data.amount.toLocaleString()} ETB for ${RECOVERY_PURPOSES[body.data.purpose][0]}`)
+      await message(tx, req.survivor.id, 'Your recovery support request was received. Your helper will review it.', 'የማገገሚያ ድጋፍ ጥያቄሽ ደርሷል። ረዳትሽ ይገመግመዋል።')
+    })
+    publish('cases', 'survivor')
+    res.status(204).end()
+  } catch (e) {
+    res.status(400).json({ error: e.message })
+  }
 })
 
 const helpSchema = z.object({
@@ -160,8 +173,10 @@ r.post('/help', priv, async (req, res) => {
                     VALUES (?,?,?,?,?,?,?,?,?, 'new', ?, ?)`, [id, req.survivor.id, s.name, 'app', risk.level, risk.score, risk.max, safeTime, JSON.stringify(encrypted), now, now])
       await event(tx, id, 'system', `Help request received via APP (priority: ${risk.level})`)
     }
-    const when = { morning: 'this morning', afternoon: 'this afternoon', evening: 'this evening' }[safeTime]
-    await message(tx, req.survivor.id, `Request received. A helper will call ${when} and begin with: "Hello, this is about your savings goal."`)
+    const [en, am] = WHEN[safeTime]
+    await message(tx, req.survivor.id,
+      `Request received. A helper will call ${en} and begin with: "Hello, this is about your savings goal."`,
+      `ጥያቄሽ ደርሷል። ረዳትሽ ${am} ይደውላል፤ "ሰላም፣ ስለ ቁጠባ ግብዎ ነው የደወልኩት" ብሎ ይጀምራል።`)
     return id
   })
   await audit('system', 'system', `Help request stored for case ${caseId} (encrypted)`)

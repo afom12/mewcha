@@ -41,8 +41,8 @@ export default function LockScreen({ t, lang, setLang, onPin, onHoldForHelp }) {
           className="cursor-default select-none touch-none" data-testid="bank-logo">
           <BankMark size={52} />
         </div>
-        <p className="mt-4 font-display text-2xl">Enat Bank</p>
-        <p className="text-xs tracking-wide text-forest-200">Mobile Banking</p>
+        <p className="mt-4 font-display text-2xl">{t.bankName}</p>
+        <p className="text-xs tracking-wide text-forest-200">{t.bankSub}</p>
       </div>
 
       <div className="mt-10 flex flex-col items-center">

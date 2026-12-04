@@ -1,7 +1,7 @@
-import { X, ShieldCheck, KeyRound, Hand, LogOut, PhoneOff, Siren } from 'lucide-react'
+import { X, ShieldCheck, KeyRound, Hand, LogOut, PhoneOff, Info, Siren } from 'lucide-react'
 import { api } from '../lib/api'
 
-const ICONS = [KeyRound, Hand, LogOut, PhoneOff, Siren]
+const ICONS = [KeyRound, Hand, LogOut, PhoneOff, Info, Siren]
 
 // Shown the first time she opens the hidden area (and any time from "Safety plan").
 // Designed for panic: one thing to remember, everything else is a gesture.

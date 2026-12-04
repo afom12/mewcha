@@ -1,40 +1,42 @@
 @import "tailwindcss";
 
-/* Mewcha design tokens: earthy, calm, trustworthy (no neon, no purple gradients) */
+/* Mewcha design tokens: plain, product-like. White surfaces, neutral greys,
+   one blue for actions, warm orange only for "I need help", red only for danger.
+   Token names are historical (forest = brand, sand = neutral). */
 @theme {
-  --font-display: "Fraunces", Georgia, serif;
+  --font-display: "Plus Jakarta Sans Variable", "Noto Sans Ethiopic", system-ui, sans-serif;
   --font-sans: "Plus Jakarta Sans Variable", "Noto Sans Ethiopic", system-ui, sans-serif;
 
-  --color-forest-950: #0a231d;
-  --color-forest-900: #0e2f27;
-  --color-forest-800: #143f34;
-  --color-forest-700: #1d5546;
-  --color-forest-600: #2a6b59;
-  --color-forest-200: #c4d9cf;
-  --color-forest-100: #e1ece6;
+  --color-forest-950: #0f1b2d;
+  --color-forest-900: #14243b;
+  --color-forest-800: #1b4f9c;
+  --color-forest-700: #1f5fb8;
+  --color-forest-600: #2f6fc6;
+  --color-forest-200: #c9d8ee;
+  --color-forest-100: #eaf1fb;
 
-  --color-sand-50: #fbf8f2;
-  --color-sand-100: #f4eee2;
-  --color-sand-200: #e9e0cf;
-  --color-sand-300: #d8cbb2;
-  --color-sand-400: #bfae8d;
+  --color-sand-50: #f7f8fa;
+  --color-sand-100: #f1f3f6;
+  --color-sand-200: #e3e7ec;
+  --color-sand-300: #cdd3db;
+  --color-sand-400: #9aa3af;
 
-  --color-clay-700: #96401f;
-  --color-clay-600: #b4532f;
-  --color-clay-500: #c96a45;
-  --color-clay-100: #f6e3d8;
+  --color-clay-700: #a83a12;
+  --color-clay-600: #c94b1a;
+  --color-clay-500: #de6430;
+  --color-clay-100: #fdebe2;
 
-  --color-gold-600: #a87a1c;
-  --color-gold-500: #c8962e;
-  --color-gold-100: #f5eacb;
+  --color-gold-600: #a16207;
+  --color-gold-500: #e9a23b;
+  --color-gold-100: #fdf3dc;
 
-  --color-danger-700: #912018;
-  --color-danger-600: #b42318;
-  --color-danger-100: #fee4e2;
-  --color-danger-50: #fef3f2;
+  --color-danger-700: #a61b1b;
+  --color-danger-600: #c42525;
+  --color-danger-100: #fde2e2;
+  --color-danger-50: #fef2f2;
 
-  --color-ink: #1c2321;
-  --color-muted: #5d6661;
+  --color-ink: #15191f;
+  --color-muted: #5e6875;
 }
 
 html, body, #root { height: 100%; }
@@ -49,15 +51,14 @@ body {
 .am { font-family: "Noto Sans Ethiopic", var(--font-sans); }
 
 /* Subtle paper texture for the presenter pages */
-.paper {
-  background-color: var(--color-sand-100);
-  background-image: radial-gradient(rgba(28, 35, 33, 0.045) 1px, transparent 1px);
-  background-size: 18px 18px;
-}
+.paper { background-color: var(--color-sand-100); }
+
+/* Headings: same family as the body, heavier and tighter, like a product UI */
+.font-display { font-weight: 700; letter-spacing: -0.02em; }
 
 @keyframes pulse-ring {
-  0% { box-shadow: 0 0 0 0 rgba(180, 35, 24, 0.55); }
-  100% { box-shadow: 0 0 0 14px rgba(180, 35, 24, 0); }
+  0% { box-shadow: 0 0 0 0 rgba(196, 37, 37, 0.55); }
+  100% { box-shadow: 0 0 0 14px rgba(196, 37, 37, 0); }
 }
 .alert-pulse { animation: slide-in .25s ease-out, pulse-ring 1.4s ease-out .25s infinite; }
 

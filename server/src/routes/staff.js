@@ -62,7 +62,7 @@ providerRouter.post('/referrals/:id', async (req, res) => {
   res.status(204).end()
 })
 
-// ---------- Bank branch ----------
+// ---------- Partner service point (e.g. a women's association, health centre or, later, a bank branch) ----------
 export const branchRouter = Router()
 branchRouter.use(requireRole('teller'))
 
@@ -79,9 +79,9 @@ branchRouter.post('/referral', async (req, res) => {
   }).safeParse(req.body)
   if (!body.success) return res.status(400).json({ error: 'Invalid referral' })
   const { alias, danger, safeTime, encrypted } = body.data
-  const branch = req.user.branch ?? 'branch'
+  const branch = req.user.branch ?? 'service point'
   const caseId = await transaction((tx) => raiseAlert(tx, {
-    name: alias ? `${alias} (branch)` : 'Walk-in (branch)', channel: 'branch', level: danger ? 'critical' : 'high', encrypted, safeTime,
+    name: alias ? `${alias} (service point)` : 'Walk-in (service point)', channel: 'branch', level: danger ? 'critical' : 'high', encrypted, safeTime,
     detail: danger ? `Code phrase used at ${branch}. She is in immediate danger and waiting in a private room.` : `Code phrase used at ${branch}. Requests a safe call-back.`,
   }))
   await audit(req.user.name, 'teller', `Opened discreet case ${caseId}`)
@@ -105,7 +105,7 @@ branchRouter.post('/cash/check', cashLimiter, async (req, res) => {
 branchRouter.post('/cash/redeem', cashLimiter, async (req, res) => {
   const body = codeSchema.safeParse(req.body)
   if (!body.success) return res.status(400).json({ error: 'Enter the 6 digits' })
-  const branch = req.user.branch ?? 'branch'
+  const branch = req.user.branch ?? 'service point'
   const paid = await transaction(async (tx) => {
     const c = await tx.one(`SELECT * FROM cash_codes WHERE code_hash = ? AND status = 'active' AND expires_at > ?`, [sha256(body.data.code), Date.now()])
     if (!c) return null
@@ -128,6 +128,7 @@ adminRouter.get('/impact', async (req, res) => {
   const refs = await all('SELECT r.status, s.type FROM referrals r JOIN services s ON s.id = r.service_id')
   const codes = await all('SELECT status, amount FROM cash_codes')
   const fund = await one('SELECT * FROM fund WHERE id = 1')
+  const recovery = await all('SELECT status, amount FROM grant_requests')
   const alerts = await one('SELECT COUNT(*) AS n FROM alerts')
   const count = (arr, key) => arr.reduce((m, x) => ({ ...m, [x[key]]: (m[x[key]] ?? 0) + 1 }), {})
   const waits = cases.filter((c) => c.first_action_at).map((c) => (c.first_action_at - c.created_at) / 60_000).sort((a, b) => a - b)
@@ -142,6 +143,9 @@ adminRouter.get('/impact', async (req, res) => {
       completionRate: refs.length ? Math.round((refs.filter((r) => r.status === 'completed').length / refs.length) * 100) : 0 },
     grants: { count: grants.length, amount: grants.reduce((s, c) => s + c.grant_amount, 0),
       byMethod: count(grants.map((c) => ({ m: JSON.parse(c.payout ?? '{}').method ?? 'unknown' })), 'm') },
+    recovery: { requested: recovery.length, approved: recovery.filter((g) => g.status === 'approved').length,
+      rejected: recovery.filter((g) => g.status === 'rejected').length, pending: recovery.filter((g) => g.status === 'pending').length,
+      amount: recovery.filter((g) => g.status === 'approved').reduce((n, g) => n + g.amount, 0) },
     cashCodes: { issued: codes.length, collected: codes.filter((c) => c.status === 'paid').length },
     fund,
   })
