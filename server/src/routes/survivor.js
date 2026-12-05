@@ -78,7 +78,7 @@ r.post('/hold', async (req, res) => {
     const s = await one('SELECT name FROM survivors WHERE id = ?', [sid])
     await transaction((tx) => raiseAlert(tx, {
       survivorId: sid, name: s.name, channel: 'hold',
-      detail: 'Hold-for-help used on the PIN screen (no PIN typed). She may be too frightened to remember her PIN. Do not call.',
+      detail: 'Hold-for-help used on the app icon (no PIN typed). She may be too frightened to remember her PIN. Do not call.',
     }))
     publish('cases', 'alerts')
   }
