@@ -117,24 +117,24 @@ export default function PhoneApp() {
   else body = <NotesLock c={c} onPin={login} />
 
   return (
-    <div ref={rootRef} className={`flex h-full flex-col bg-white text-ink ${am}`}>
+    <div ref={rootRef} className={`font-phone flex h-full flex-col bg-surface text-ink ${am}`}>
       <header className="flex items-center gap-2.5 px-4 pb-2 pt-3">
         <div onPointerDown={startHold} onPointerUp={cancelHold} onPointerLeave={cancelHold} onContextMenu={(e) => e.preventDefault()}
           className="cursor-default select-none touch-none" data-testid="app-logo">
           <QenMark size={34} />
         </div>
         <div className="min-w-0 flex-1 leading-tight">
-          <p className="text-[15px] font-bold">{c.app}</p>
-          <p className="text-[11px] text-muted">{c.appSub}</p>
+          <p className="text-base font-semibold">{c.app}</p>
+          <p className="text-xs text-muted">{c.appSub}</p>
         </div>
-        <button onClick={() => setLang(lang === 'en' ? 'am' : 'en')} className="h-8 rounded-full border border-sand-300 px-3 text-xs font-medium text-ink hover:bg-sand-100">{c.lang}</button>
+        <button type="button" onClick={() => setLang(lang === 'en' ? 'am' : 'en')} className="h-10 rounded-full border border-line px-3 text-sm font-medium text-ink hover:bg-canvas">{c.lang}</button>
       </header>
       <main className="min-h-0 flex-1 overflow-y-auto">{body}</main>
-      <nav className="grid grid-cols-3 border-t border-sand-200 bg-white pb-1">
+      <nav className="grid grid-cols-3 border-t border-line bg-surface pb-1">
         {[['calendar', CalendarDays, c.calendar], ['convert', Repeat, c.convert], ['notes', NotebookPen, c.notes]].map(([id, Icon, label]) => (
-          <button key={id} onClick={() => setTab(id)} aria-current={tab === id ? 'page' : undefined}
-            className={`flex h-14 flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${tab === id ? 'text-forest-700' : 'text-muted'}`}>
-            <Icon size={20} strokeWidth={tab === id ? 2.4 : 1.8} />{label}
+          <button key={id} type="button" onClick={() => setTab(id)} aria-current={tab === id ? 'page' : undefined}
+            className={`flex h-14 flex-col items-center justify-center gap-0.5 text-xs font-medium ${tab === id ? 'text-spruce' : 'text-muted'}`}>
+            <Icon size={20} strokeWidth={tab === id ? 2.25 : 1.75} />{label}
           </button>
         ))}
       </nav>
@@ -142,4 +142,4 @@ export default function PhoneApp() {
   )
 }
 
-const Spinner = () => <div className="grid h-full place-items-center"><Loader2 className="animate-spin text-forest-700" /></div>
+const Spinner = () => <div className="grid h-full place-items-center"><Loader2 className="animate-spin text-spruce" /></div>
