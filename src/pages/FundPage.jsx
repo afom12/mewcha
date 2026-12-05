@@ -32,7 +32,7 @@ function FundApp() {
       </header>
 
       <div className="no-scrollbar flex-1 space-y-3 overflow-y-auto p-4">
-        <div className="rounded-2xl bg-white p-4 shadow-sm">
+        <div className="rounded-xl border border-sand-200 bg-white p-4">
           <div className="flex items-start gap-3">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-clay-100 text-clay-600"><HeartHandshake size={20} /></span>
             <div className="flex-1">
@@ -46,13 +46,13 @@ function FundApp() {
           </div>
         </div>
 
-        <div className="rounded-2xl bg-forest-800 p-5 text-center text-sand-50">
+        <div className="rounded-xl bg-forest-800 p-5 text-center text-sand-50">
           <p className="text-xs text-forest-200">Mewcha Fund, together</p>
           <p className="mt-1 font-display text-3xl">{etb0(fund.total)}</p>
           <p className="mt-1 text-xs text-gold-100">{fund.helped} women helped this year · {fund.donors.toLocaleString()} customers</p>
         </div>
 
-        <div className="rounded-2xl bg-white p-4 shadow-sm">
+        <div className="rounded-xl border border-sand-200 bg-white p-4">
           <p className="text-xs text-muted">You gave this month</p>
           <p className="font-display text-2xl text-forest-800">{etb0(fund.customer.month)}</p>
         </div>
@@ -61,7 +61,7 @@ function FundApp() {
           <p className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-muted">Try a purchase</p>
           <div className="grid grid-cols-2 gap-2">
             {PURCHASES.map((p) => (
-              <button key={p.merchant} onClick={() => buy(p)} className="flex items-center gap-2 rounded-xl bg-white p-3 text-left shadow-sm hover:bg-sand-100">
+              <button key={p.merchant} onClick={() => buy(p)} className="flex items-center gap-2 rounded-xl border border-sand-200 bg-white p-3 text-left hover:bg-sand-100">
                 <p.icon size={18} className="text-forest-700" />
                 <span><span className="block text-[12px] font-medium leading-tight">{p.merchant}</span><span className="text-[11px] text-muted">{p.price} ETB</span></span>
               </button>
@@ -84,8 +84,8 @@ export default function FundPage() {
       {!force && (
         <div className="hidden max-w-sm lg:block">
           <p className="text-xs font-semibold uppercase tracking-wide text-muted">Part 3 · Community fund</p>
-          <h1 className="mt-2 font-display text-4xl leading-tight text-forest-950">Every customer can help, 3 birr at a time.</h1>
-          <p className="mt-4 text-muted">Switch on round-ups, then tap a purchase. Watch the fund total change here and on the caseworker dashboard at the same moment.</p>
+          <h1 className="mt-2 font-display text-4xl leading-tight text-forest-950">Community round-ups: 3 birr at a time.</h1>
+          <p className="mt-4 text-muted">How a partner payment app could offer round-ups (simulated). Switch them on, then tap a purchase. Watch the fund total change here and on the caseworker dashboard at the same moment.</p>
         </div>
       )}
       <div style={{ transform: `scale(${scale})` }}>

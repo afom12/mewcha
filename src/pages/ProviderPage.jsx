@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { LogOut, ShieldCheck, Clock, Users, CheckCircle2, XCircle, Inbox, Loader2, EyeOff } from 'lucide-react'
+import { LogOut, ShieldCheck, Clock, Users, Loader2, EyeOff } from 'lucide-react'
 import { api, useLive } from '../lib/api'
 import { timeAgo } from '../lib/i18n'
-import { Card } from '../components/ui'
+import { Card, StatStrip } from '../components/ui'
 
 const NEED = { health: 'Health', psychosocial: 'Counselling', legal: 'Legal', safety: 'Safety', livelihood: 'Livelihood', children: 'Children' }
 const URGENCY = { high: ['Urgent', 'bg-danger-600 text-white'], medium: ['This week', 'bg-gold-100 text-gold-600'], low: ['When possible', 'bg-forest-100 text-forest-700'] }
@@ -28,11 +28,7 @@ export default function ProviderPage({ me, logout }) {
       </header>
 
       <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-8">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
-          {[['New', counts.sent ?? 0, Inbox], ['Accepted', counts.accepted ?? 0, Clock], ['Completed', counts.completed ?? 0, CheckCircle2], ['Declined', counts.declined ?? 0, XCircle]].map(([l, v, Icon]) => (
-            <Card key={l} className="p-4"><p className="flex items-center justify-between text-xs text-muted">{l} <Icon size={15} /></p><p className="mt-1 font-display text-3xl text-forest-950">{v}</p></Card>
-          ))}
-        </div>
+        <StatStrip items={[['New', counts.sent ?? 0], ['Accepted', counts.accepted ?? 0], ['Completed', counts.completed ?? 0], ['Declined', counts.declined ?? 0]].map(([label, value]) => ({ label, value }))} />
         <p className="flex items-start gap-2 rounded-xl bg-forest-100/70 px-4 py-3 text-sm text-forest-800">
           <EyeOff size={16} className="mt-0.5 shrink-0" /> You only see what she agreed to share with your service. Her answers, the abuser's details and her location stay with her caseworker.
         </p>

@@ -26,5 +26,21 @@ export function StatusPill({ status }) {
 }
 
 export function Card({ className = '', children }) {
-  return <div className={`rounded-2xl border border-sand-200 bg-white shadow-[0_1px_2px_rgba(15,27,45,0.05)] ${className}`}>{children}</div>
+  return <div className={`rounded-xl border border-sand-200 bg-white ${className}`}>{children}</div>
+}
+
+// One quiet strip of key numbers instead of a row of identical cards.
+// items: [{ label, value, tone? }] - tone 'warn' turns a non-zero value red.
+export function StatStrip({ items, cols = 4 }) {
+  const grid = { 2: 'sm:grid-cols-2', 3: 'sm:grid-cols-3', 4: 'sm:grid-cols-4', 5: 'sm:grid-cols-5' }[cols]
+  return (
+    <dl className={`grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-sand-200 bg-sand-200 ${grid}`}>
+      {items.map(({ label, value, tone }) => (
+        <div key={label} className="bg-white px-4 py-3">
+          <dt className="text-xs text-muted">{label}</dt>
+          <dd className={`mt-1 text-xl font-bold leading-tight tracking-tight sm:text-[22px] ${tone === 'warn' && value ? 'text-danger-600' : 'text-ink'}`}>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
 }

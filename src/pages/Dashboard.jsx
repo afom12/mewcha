@@ -7,7 +7,7 @@ import { api, useLive } from '../lib/api'
 import { decryptBox, unwrapPrivateKey, saveSessionKey, loadSessionKey, clearSessionKey } from '../lib/crypto'
 import { QUESTIONS } from '../lib/risk'
 import { etb0, timeAgo, clock } from '../lib/i18n'
-import { RiskBadge, StatusPill, Card } from '../components/ui'
+import { RiskBadge, StatusPill, Card, StatStrip } from '../components/ui'
 import { CHANNEL_LABEL } from '../lib/labels'
 
 const NAV = [
@@ -105,16 +105,7 @@ export default function Dashboard({ me, logout }) {
 
           {tab === 'cases' && (
             <>
-              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-                {stats.map((st) => (
-                  <Card key={st.label} className="p-4">
-                    <div className="flex items-center justify-between text-muted">
-                      <span className="text-xs font-medium">{st.label}</span><st.icon size={16} className={st.warn ? 'text-danger-600' : ''} />
-                    </div>
-                    <p className={`mt-2 font-display text-xl leading-none xl:text-[26px] ${st.warn && st.value > 0 ? 'text-danger-600' : 'text-forest-950'}`}>{st.value}</p>
-                  </Card>
-                ))}
-              </div>
+              <StatStrip items={stats.map((st) => ({ label: st.label, value: st.value, tone: st.warn ? 'warn' : undefined }))} />
               <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] xl:gap-5">
                 <CaseList cases={data.cases} selected={selected} onSelect={openCase} />
                 {selected && <CaseDetail key={selected} id={selected} privateKey={privateKey} services={services.data ?? []} />}
@@ -167,6 +158,7 @@ function CaseList({ cases, selected, onSelect }) {
         <p className="font-semibold">Case queue</p>
         <p className="text-xs text-muted">Sorted by priority, most urgent first</p>
       </div>
+      {cases.length === 0 && <p className="px-5 py-8 text-center text-sm text-muted">No open cases. New requests appear here the moment they arrive.</p>}
       <ul className="divide-y divide-sand-200">
         {cases.map((c) => (
           <li key={c.id}>
@@ -419,7 +411,7 @@ function GrantBox({ c, onGrant }) {
         </select>
         {method === 'mobile' && <input value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, '').slice(0, 10))} placeholder="Safe number, 09…" className="min-w-0 flex-1 rounded-lg border border-sand-300 px-3 text-sm outline-none" />}
         <button disabled={method === 'mobile' && !validPhone} onClick={() => onGrant({ amount, method, ...(method === 'mobile' ? { phone } : {}) })}
-          className="ml-auto rounded-lg bg-gold-500 px-4 py-2 text-sm font-semibold text-forest-950 hover:bg-gold-600 hover:text-white disabled:bg-sand-300 disabled:text-muted">Approve grant</button>
+          className="ml-auto rounded-lg bg-forest-700 px-4 py-2 text-sm font-semibold text-white hover:bg-forest-800 hover:text-white disabled:bg-sand-300 disabled:text-muted">Approve grant</button>
       </div>
     </div>
   )
@@ -439,7 +431,7 @@ function RecoveryBox({ c, onDecide }) {
             <span className="min-w-[180px] flex-1"><b>{g.amount.toLocaleString()} ETB</b> · {g.purposeLabel}{g.note && <span className="block text-xs text-muted">“{g.note}”</span>}</span>
             {g.status === 'pending' ? (
               <span className="flex gap-2">
-                <button onClick={() => onDecide(g.id, 'approved')} className="rounded-lg bg-gold-500 px-3 py-1.5 text-xs font-semibold text-forest-950 hover:bg-gold-600 hover:text-white">Approve</button>
+                <button onClick={() => onDecide(g.id, 'approved')} className="rounded-lg bg-forest-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-forest-800">Approve</button>
                 <button onClick={() => onDecide(g.id, 'rejected')} className="rounded-lg border border-sand-300 px-3 py-1.5 text-xs font-semibold text-muted hover:text-danger-700">Reject</button>
               </span>
             ) : <span className={`rounded-md px-2 py-0.5 text-[11px] font-bold capitalize ${REC_TONE[g.status]}`}>{g.status}{g.decidedBy ? ` · ${g.decidedBy}` : ''}</span>}

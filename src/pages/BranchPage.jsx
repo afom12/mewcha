@@ -6,7 +6,7 @@ import { etb0, clock } from '../lib/i18n'
 import BankMark from '../phone/BankMark'
 import { Card } from '../components/ui'
 
-const PHRASE = '“I want to open a Biruh account.”'
+const PHRASE = '“I have an appointment with Biruh.”'
 const EMPTY = { alias: '', danger: null, children: null, safePhone: null, safeTime: 'afternoon', note: '' }
 
 export default function BranchPage({ me, logout }) {
@@ -61,7 +61,7 @@ function Referral() {
           <p className="mt-2 text-sm text-muted">It means she needs help with violence at home. Stay calm and act normally.</p>
         </div>
         {[
-          { icon: DoorClosed, t: 'Invite her to a private room', d: 'Say: “Let me help you with the account form in our office.”' },
+          { icon: DoorClosed, t: 'Invite her to a private room', d: 'Say: “Let me check the appointment list. Please come this way.”' },
           { icon: MessageSquareOff, t: 'Do not ask for details in public', d: 'Never repeat what she says at the counter.' },
           { icon: Coffee, t: 'Offer water and a seat', d: 'Let her know she is safe here.' },
           { icon: PhoneCall, t: 'Open a discreet case', d: 'Fill in the short form. A caseworker is alerted at once.' },

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { LogOut, Loader2, BarChart3, BookUser, ScrollText, CheckCircle2, ShieldCheck } from 'lucide-react'
 import { api, useLive } from '../lib/api'
 import { etb0, clock } from '../lib/i18n'
-import { Card } from '../components/ui'
+import { Card, StatStrip } from '../components/ui'
 
 const CHANNEL = { app: 'Mobile app', ussd: 'Basic phone (USSD)', branch: 'Partner service point', duress: 'Danger PIN', hold: 'Hold-for-help' }
 const PRIORITY = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low' }
@@ -36,17 +36,19 @@ export default function AdminPage({ me, logout }) {
 function Impact() {
   const { data: d } = useLive('/admin/impact', ['cases', 'referrals', 'fund', 'alerts', 'survivor'])
   if (!d) return <Loader2 className="mx-auto animate-spin text-forest-700" />
-  const kpis = [
+  const reach = [
     ['Requests for help', d.totals.requests],
     ['Median time to first action', d.medianMinutesToFirstAction == null ? '–' : `${d.medianMinutesToFirstAction} min`],
     ['Referrals completed', `${d.referrals.completionRate}%`],
-    ['Emergency grants (simulated)', etb0(d.grants.amount)],
-    ['Recovery grants approved', `${d.recovery.approved} · ${etb0(d.recovery.amount)}`],
-    ['Recovery requests waiting', d.recovery.pending],
-    ['Reached training or independence', d.totals.training + d.totals.independent],
     ['Danger alerts handled', d.totals.alerts],
-    ['Voucher codes redeemed', `${d.cashCodes.collected} / ${d.cashCodes.issued}`],
-    ['Mewcha Fund balance', etb0(d.fund.total)],
+    ['Reached training or independence', d.totals.training + d.totals.independent],
+  ]
+  const money = [
+    ['Emergency grants', etb0(d.grants.amount)],
+    ['Recovery grants approved', d.recovery.approved ? `${d.recovery.approved} · ${etb0(d.recovery.amount)}` : '0'],
+    ['Recovery requests waiting', d.recovery.pending],
+    ['Voucher codes redeemed', `${d.cashCodes.collected} of ${d.cashCodes.issued}`],
+    ['Fund balance', etb0(d.fund.total)],
   ]
   return (
     <div className="space-y-6">
@@ -54,11 +56,14 @@ function Impact() {
         <h1 className="font-display text-3xl text-forest-950 sm:text-4xl">Impact</h1>
         <p className="mt-1 flex items-center gap-1.5 text-sm text-muted"><ShieldCheck size={15} className="text-forest-700" /> Anonymous totals only. No names, no answers, no locations. Updates live.</p>
       </div>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-        {kpis.map(([label, value]) => (
-          <Card key={label} className="p-4"><p className="text-xs text-muted">{label}</p><p className="mt-1.5 font-display text-2xl leading-none text-forest-950 sm:text-[28px]">{value}</p></Card>
-        ))}
-      </div>
+      <section className="space-y-2">
+        <h2 className="text-sm font-semibold text-ink">Reach and response</h2>
+        <StatStrip cols={5} items={reach.map(([label, value]) => ({ label, value }))} />
+      </section>
+      <section className="space-y-2">
+        <h2 className="text-sm font-semibold text-ink">Support paid out <span className="font-normal text-muted">· simulated in this prototype</span></h2>
+        <StatStrip cols={5} items={money.map(([label, value]) => ({ label, value }))} />
+      </section>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Bars title="How women reached help" data={d.byChannel} labels={CHANNEL} />
         <Bars title="Priority of requests" data={d.byPriority} labels={PRIORITY} tone="clay" />
