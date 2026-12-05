@@ -43,6 +43,27 @@ export async function seed({ force = false } = {}) {
   ]
   for (const s of services) add('INSERT INTO services VALUES (?,?,?,?,?,?,?,?,?,?)', s)
 
+  // Community Support Network: fictional volunteers and opportunities. Organisations are demo names, not partners.
+  const vols = [
+    ['V-2041', 'Liya M.', 'liya.m@example.org', '0911000201', 'Bole', ['am', 'om', 'en'], ['translator'], 'weekend', 'Professional translator, Amharic and Afaan Oromoo, 6 years. Has translated health leaflets.', 'applied', 2 * H],
+    ['V-2038', 'Rahel T.', 'rahel.t@example.org', '0911000202', 'Kirkos', ['am', 'en'], ['digital_literacy', 'job_readiness'], 'weekday_evening', 'IT trainer at a community college. Teaches phone banking and online job applications.', 'under_review', D],
+    ['V-2032', 'Selamawit K.', 'selamawit.k@example.org', '0911000203', 'Arada', ['am', 'ti', 'en'], ['career_mentor'], 'flexible', 'HR manager, 10 years. Mentors women returning to work.', 'verified', 3 * D],
+    ['V-2027', 'Meseret A.', 'meseret.a@example.org', '0911000204', 'Lideta', ['am'], ['skills_trainer'], 'weekday_day', 'Runs a tailoring workshop and trains apprentices.', 'approved', 9 * D],
+  ]
+  for (const [id, name, email, phone, area, langs, cats, avail, exp, status, ago] of vols) {
+    const trained = ['approved'].includes(status) ? now - ago + D : null
+    const verified = ['verified', 'approved'].includes(status)
+    add(`INSERT INTO volunteers (id, name, email, phone, area, languages, categories, availability, experience, motivation, status, consent_version,
+         verified_by, verification_note, trained_at, decided_by, decision_note, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+    [id, name, email, phone, area, JSON.stringify(langs), JSON.stringify(cats), avail, exp, '', status, 'v1-2026-12',
+      verified ? 'Programme lead' : null, verified ? 'ID and two references checked in person by the partner organisation (demo).' : null,
+      trained, status === 'approved' ? 'Programme lead' : null, null, now - ago, now - ago / 2])
+  }
+  add('INSERT INTO opportunities VALUES (?,?,?,?,?,?,?,?,?,?)', ['O-01', 'Skills Training Programme (demo)', 'Tailoring basics, group class', 'skills_trainer', 'Lideta', 'Tuesdays 9:00–12:00', 2, 'supervised_group', 'open', now - 5 * D])
+  add('INSERT INTO opportunities VALUES (?,?,?,?,?,?,?,?,?,?)', ['O-02', 'Mewcha content team', 'Review safety-plan translation (Afaan Oromoo)', 'translator', 'Outside Addis Ababa', 'Remote, 4 hours', 2, 'no_contact', 'open', now - 2 * D])
+  add('INSERT INTO opportunities VALUES (?,?,?,?,?,?,?,?,?,?)', ['O-03', 'Women’s Counselling Centre (demo)', 'Phone and job-search skills workshop', 'digital_literacy', 'Bole', 'Saturdays 10:00–12:00', 1, 'supervised_group', 'open', now - D])
+  add('INSERT INTO volunteer_assignments VALUES (?,?,?,?,?,?)', ['A-01', 'O-01', 'V-2027', 'active', 'Programme lead', now - 4 * D])
+
   const users = [
     ['u-hana', 'caseworker', 'Hana T.', 'hana', null, null],
     ['u-osc', 'provider', 'Dr. Meseret (One-Stop Centre)', 'osc', 'svc-osc', null],

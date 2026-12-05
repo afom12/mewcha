@@ -110,6 +110,24 @@ CREATE TABLE IF NOT EXISTS customers (
 CREATE TABLE IF NOT EXISTS audit (
   id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, actor TEXT NOT NULL, role TEXT NOT NULL, action TEXT NOT NULL
 );
+-- Community Support Network. Deliberately NO column links a volunteer to a survivor, case, referral or shelter.
+CREATE TABLE IF NOT EXISTS volunteers (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, phone TEXT NOT NULL UNIQUE,
+  area TEXT NOT NULL, languages TEXT NOT NULL, categories TEXT NOT NULL, availability TEXT NOT NULL,
+  experience TEXT NOT NULL, motivation TEXT,
+  status TEXT NOT NULL CHECK (status IN ('applied','under_review','verified','trained','approved','rejected','suspended')),
+  consent_version TEXT NOT NULL, verified_by TEXT, verification_note TEXT, trained_at INTEGER,
+  decided_by TEXT, decision_note TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS opportunities (
+  id TEXT PRIMARY KEY, org TEXT NOT NULL, title TEXT NOT NULL, category TEXT NOT NULL, area TEXT NOT NULL,
+  schedule TEXT NOT NULL, slots INTEGER NOT NULL, contact_level TEXT NOT NULL CHECK (contact_level IN ('no_contact','supervised_group')),
+  status TEXT NOT NULL, created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS volunteer_assignments (
+  id TEXT PRIMARY KEY, opportunity_id TEXT NOT NULL REFERENCES opportunities(id), volunteer_id TEXT NOT NULL REFERENCES volunteers(id),
+  status TEXT NOT NULL, assigned_by TEXT NOT NULL, created_at INTEGER NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_cases_survivor ON cases(survivor_id);
 CREATE INDEX IF NOT EXISTS idx_events_case ON case_events(case_id);
 CREATE INDEX IF NOT EXISTS idx_referrals_service ON referrals(service_id);
@@ -117,11 +135,11 @@ CREATE INDEX IF NOT EXISTS idx_referrals_case ON referrals(case_id);
 `
 
 // Children before parents, so foreign keys are never violated.
-const TABLES = ['devices', 'notes', 'messages', 'wallet_entries', 'grant_requests', 'case_events', 'alerts', 'referrals', 'cash_codes', 'cases',
+const TABLES = ['volunteer_assignments', 'opportunities', 'volunteers', 'devices', 'notes', 'messages', 'wallet_entries', 'grant_requests', 'case_events', 'alerts', 'referrals', 'cash_codes', 'cases',
   'survivors', 'users', 'services', 'org_keys', 'fund', 'donations', 'customers', 'audit']
 
 // Bump when the schema changes: an older local database is rebuilt (it only ever holds demo data).
-const SCHEMA_VERSION = 3
+const SCHEMA_VERSION = 4
 
 export async function migrate() {
   const v = Number((await db.execute('PRAGMA user_version')).rows[0].user_version)

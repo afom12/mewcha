@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { LogOut, Loader2, BarChart3, BookUser, ScrollText, CheckCircle2, ShieldCheck } from 'lucide-react'
+import { LogOut, Loader2, BarChart3, BookUser, ScrollText, CheckCircle2, ShieldCheck, HandHeart } from 'lucide-react'
+import VolunteersAdmin from './VolunteersAdmin'
 import { api, useLive } from '../lib/api'
 import { etb0, clock } from '../lib/i18n'
 import { Card, StatStrip } from '../components/ui'
@@ -17,7 +18,7 @@ export default function AdminPage({ me, logout }) {
       <header className="flex flex-wrap items-center gap-x-4 gap-y-3 bg-forest-900 px-4 py-4 text-sand-50 sm:px-8">
         <p className="font-display text-xl">Mewcha <span className="font-sans text-sm text-forest-200">· Programme admin</span></p>
         <div className="order-last flex w-full gap-1 overflow-x-auto rounded-lg bg-white/8 p-1 text-sm lg:order-none lg:ml-6 lg:w-auto">
-          {[['impact', 'Impact', BarChart3], ['directory', 'Service directory', BookUser], ['audit', 'Audit log', ScrollText]].map(([id, label, Icon]) => (
+          {[['impact', 'Impact', BarChart3], ['volunteers', 'Volunteers', HandHeart], ['directory', 'Service directory', BookUser], ['audit', 'Audit log', ScrollText]].map(([id, label, Icon]) => (
             <button key={id} onClick={() => setTab(id)} className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 font-semibold ${tab === id ? 'bg-sand-50 text-forest-950' : 'text-sand-100 hover:bg-white/10'}`}><Icon size={14} /> {label}</button>
           ))}
         </div>
@@ -26,6 +27,7 @@ export default function AdminPage({ me, logout }) {
       </header>
       <div className="mx-auto max-w-6xl p-4 sm:p-8">
         {tab === 'impact' && <Impact />}
+        {tab === 'volunteers' && <VolunteersAdmin />}
         {tab === 'directory' && <Directory />}
         {tab === 'audit' && <Audit />}
       </div>

@@ -138,5 +138,28 @@ assert.equal((await ad.patch('/api/admin/services/svc-group', { verified: true }
 await anon.post('/api/public/fund/round-up', { on: true })
 assert.equal((await anon.post('/api/public/fund/purchase', { merchant: 'Coffee', price: 47 })).data.donation, 3); ok('round-up 47 → 50 donates 3 ETB')
 
+// Community Support Network (volunteers)
+const vol = new Client()
+const application = { name: 'Test Volunteer', email: 'test.vol@example.org', phone: '0911999999', area: 'Bole', languages: ['am', 'om'],
+  categories: ['translator'], availability: 'weekend', experience: 'Translator for ten years in health programmes.', agreeVerification: true, agreeConfidentiality: true, agreeSafeguarding: true }
+assert.equal((await vol.post('/api/volunteer/apply', { ...application, agreeSafeguarding: false })).status, 400); ok('volunteer must accept safeguarding, confidentiality and verification')
+const ref = (await vol.post('/api/volunteer/apply', application)).data.reference; assert.match(ref, /^V-\d{4}$/); ok('volunteer application received')
+for (const path of ['/api/cw/cases', '/api/cw/overview', '/api/provider/referrals', '/api/admin/volunteers', '/api/s/private', '/api/admin/impact']) {
+  assert.ok([401, 403, 404].includes((await vol.get(path)).status), path)
+}
+ok('a volunteer can reach no case, referral, survivor or admin data')
+const act = (action, note) => ad.post(`/api/admin/volunteers/${ref}/action`, { action, note })
+assert.equal((await act('approve')).status, 409); ok('approval is impossible before review, verification and training')
+assert.equal((await act('review')).status, 200)
+assert.equal((await act('verify')).status, 400); ok('verification needs a note saying who checked')
+assert.equal((await act('verify', 'ID and references checked in person (test)')).status, 200)
+assert.equal((await act('train')).status, 200)
+assert.equal((await act('approve')).status, 200); ok('review → verify → train → approve works in order')
+const roster = (await ad.get('/api/admin/volunteers')).data
+const flat = JSON.stringify(roster)
+assert.ok(!/Selam A\.|Tigist B\.|M-01\d\d|s-selam|Acacia|0900000001/i.test(flat)); ok('volunteer data holds no survivor, case or shelter information')
+assert.equal((await ad.post('/api/admin/volunteers/opportunities/O-02/assign', { volunteerId: 'V-2041' })).status, 409); ok('only approved volunteers can be assigned')
+assert.equal((await ad.post('/api/admin/volunteers/opportunities/O-02/assign', { volunteerId: ref })).status, 200); ok('approved volunteer assigned to an organisation’s opportunity')
+
 await new Client().post('/api/demo/reset') // leave clean demo data behind
 console.log(`\nAll ${step} API checks passed.`)

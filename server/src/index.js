@@ -1,3 +1,4 @@
+import { volunteerPublicRoutes, volunteerAdminRoutes } from './routes/volunteers.js'
 import express from 'express'
 import 'express-async-errors' // async route errors go to the error handler instead of crashing
 import helmet from 'helmet'
@@ -37,6 +38,8 @@ app.use('/api/s', survivorRoutes)
 app.use('/api/cw', caseworkerRoutes)
 app.use('/api/provider', providerRouter)
 app.use('/api/branch', branchRouter)
+app.use('/api/volunteer', volunteerPublicRoutes)
+app.use('/api/admin/volunteers', volunteerAdminRoutes)
 app.use('/api/admin', adminRouter)
 app.use('/api/public', publicRoutes)
 app.post('/api/ussd', (req, res, next) => { req.url = '/ussd'; publicRoutes(req, res, next) })

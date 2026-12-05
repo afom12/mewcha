@@ -1,3 +1,4 @@
+import VolunteerPage from './pages/VolunteerPage'
 import { BrowserRouter, Routes, Route } from 'react-router-dom'
 import Launcher from './pages/Launcher'
 import PhonePage from './pages/PhonePage'
@@ -23,6 +24,7 @@ export default function App() {
         <Route path="/branch" element={<StaffGate role="teller">{(p) => <BranchPage {...p} />}</StaffGate>} />
         <Route path="/admin" element={<StaffGate role="admin">{(p) => <AdminPage {...p} />}</StaffGate>} />
         <Route path="/stage" element={<StagePage />} />
+        <Route path="/volunteer" element={<VolunteerPage />} />
       </Routes>
     </BrowserRouter>
   )

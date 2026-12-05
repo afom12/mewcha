@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   MonitorPlay, Smartphone, LayoutDashboard, HeartHandshake, Phone, Building2, RotateCcw, ArrowRight, ShieldCheck,
-  Stethoscope, BarChart3, Sparkles, Server,
+  Stethoscope, BarChart3, Sparkles, Server, Users,
 } from 'lucide-react'
 import { api } from '../lib/api'
 import { clearSessionKey } from '../lib/crypto'
@@ -21,6 +21,9 @@ const GROUPS = [
   { title: 'For the programme', views: [
     { to: '/admin', icon: BarChart3, title: 'Programme admin', text: 'Anonymous impact data, verified service directory, audit log.', login: 'admin' },
     { to: '/fund', icon: HeartHandshake, title: 'Community fund', text: 'How emergency and recovery grants are funded: small community contributions.' },
+  ] },
+  { title: 'For the community', views: [
+    { to: '/volunteer', icon: Users, title: 'Volunteer network', text: 'Translators, trainers and mentors apply here. Review, in-person verification and safeguarding training before any match; never direct contact with women.' },
   ] },
 ]
 
