@@ -30,7 +30,7 @@ export default function HelpForm({ t, lang, go, onExit }) {
 
   if (phase === 'sent') {
     return (
-      <div className="grid h-full place-items-center bg-sand-50 p-8 text-center">
+      <div className="grid h-full place-items-center bg-sand-100 p-8 text-center">
         <div className="slide-in">
           <CheckCircle2 className="mx-auto text-forest-700" size={54} />
           <p className="mt-4 font-display text-xl text-forest-900">{am ? 'በሚስጥር ተልኳል' : 'Sent privately'}</p>
@@ -41,18 +41,18 @@ export default function HelpForm({ t, lang, go, onExit }) {
   }
 
   return (
-    <div className={`flex h-full flex-col bg-sand-50 ${am ? 'am' : ''}`}>
-      <header className="flex items-center justify-between bg-forest-900 px-3 py-3.5 text-sand-50">
+    <div className={`flex h-full flex-col bg-sand-100 ${am ? 'am' : ''}`}>
+      <header className="flex items-center justify-between border-b border-sand-200 bg-white px-3 py-3 text-ink">
         <div className="flex items-center gap-1">
-          <button onClick={() => go('home')} className="rounded-full p-1.5 hover:bg-white/10" aria-label={t.back}><ChevronLeft size={20} /></button>
-          <div><p className="font-semibold leading-tight">{t.goals}</p><p className="text-[11px] text-forest-200">{t.quickQ}</p></div>
+          <button onClick={() => go('home')} className="rounded-full p-1.5 hover:bg-sand-100" aria-label={t.back}><ChevronLeft size={20} /></button>
+          <div><p className="font-semibold leading-tight">{t.goals}</p><p className="text-[11px] text-muted">{t.quickQ}</p></div>
         </div>
-        <button onClick={onExit} className="flex items-center gap-1 rounded-full bg-white/12 px-3 py-1.5 text-xs font-semibold hover:bg-white/20"><X size={14} /> {t.exit}</button>
+        <button onClick={onExit} className="flex items-center gap-1 rounded-full border border-sand-300 px-3 py-1.5 text-xs font-semibold text-ink hover:bg-sand-100"><X size={14} /> {t.exit}</button>
       </header>
 
       <div className="no-scrollbar flex-1 space-y-2 overflow-y-auto p-4">
         {QUESTIONS.map((q) => (
-          <div key={q.id} className="flex items-center justify-between gap-3 rounded-xl bg-white px-3.5 py-3 shadow-sm" data-question={q.id}>
+          <div key={q.id} className="flex items-center justify-between gap-3 rounded-xl bg-white px-3.5 py-3" data-question={q.id}>
             <span className="text-[13px] leading-snug">{q[lang]}</span>
             <div className="flex shrink-0 overflow-hidden rounded-lg border border-sand-300 text-xs font-semibold">
               {[true, false].map((v) => (
@@ -64,7 +64,7 @@ export default function HelpForm({ t, lang, go, onExit }) {
             </div>
           </div>
         ))}
-        <div className="rounded-xl bg-white p-3.5 shadow-sm">
+        <div className="rounded-xl bg-white p-3.5">
           <p className="mb-2 text-[13px] font-medium">{t.safeTime}</p>
           <div className="flex gap-2">
             {['morning', 'afternoon', 'evening'].map((k) => (

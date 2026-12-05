@@ -26,5 +26,5 @@ jobs:
         run: |
           JWT_SECRET=ci-secret DATABASE_URL=file:ci.db npm start &
           npx --yes wait-on http://localhost:8787/api/health --timeout 30000
-      - name: API tests (43 checks)
+      - name: API tests
         run: npm test

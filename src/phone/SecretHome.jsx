@@ -12,28 +12,28 @@ export default function SecretHome({ priv, t, lang, go, onExit }) {
   const statusLabel = { pending: t.statusPending, approved: t.statusApproved, rejected: t.statusRejected }
 
   return (
-    <div className={`flex h-full flex-col bg-sand-50 ${am ? 'am' : ''}`}>
-      <header className="flex items-center justify-between bg-forest-900 px-4 py-3.5 text-sand-50">
+    <div className={`flex h-full flex-col bg-sand-100 ${am ? 'am' : ''}`}>
+      <header className="flex items-center justify-between border-b border-sand-200 bg-white px-4 py-3 text-ink">
         <div>
           <p className="font-semibold leading-tight">{t.goals}</p>
-          <p className="text-[11px] text-forest-200">{t.personal}</p>
+          <p className="text-[11px] text-muted">{t.personal}</p>
         </div>
-        <button onClick={onExit} className="flex items-center gap-1 rounded-full bg-white/12 px-3 py-1.5 text-xs font-semibold hover:bg-white/20">
+        <button onClick={onExit} className="flex items-center gap-1 rounded-full border border-sand-300 px-3 py-1.5 text-xs font-semibold text-ink hover:bg-sand-100">
           <X size={14} /> {t.exit}
         </button>
       </header>
 
       <div className="no-scrollbar flex-1 space-y-3 overflow-y-auto p-4">
         <div className="grid grid-cols-[1.4fr_1fr] gap-2">
-          <button onClick={() => go('help')} className="flex items-center justify-center gap-2 rounded-2xl bg-clay-600 py-3.5 font-semibold text-white shadow-sm hover:bg-clay-700">
+          <button onClick={() => go('help')} className="flex items-center justify-center gap-2 rounded-xl bg-clay-600 py-3.5 font-semibold text-white hover:bg-clay-700">
             <LifeBuoy size={18} /> {t.needHelp}
           </button>
-          <button onClick={() => go('guide')} className="flex items-center justify-center gap-1.5 rounded-2xl border-2 border-forest-800 bg-white py-3 text-[13px] font-semibold text-forest-800 hover:bg-forest-100">
+          <button onClick={() => go('guide')} className="flex items-center justify-center gap-1.5 rounded-xl border-2 border-forest-800 bg-white py-3 text-[13px] font-semibold text-forest-800 hover:bg-forest-100">
             <MessageCircleQuestion size={16} /> {am ? 'ጠይቂ' : 'Ask'}
           </button>
         </div>
 
-        <div className="rounded-2xl bg-white p-4 shadow-sm" data-testid="wallet">
+        <div className="rounded-xl border border-sand-200 bg-white p-4" data-testid="wallet">
           <div className="flex items-start justify-between">
             <p className="flex items-center gap-1.5 font-semibold"><Wallet size={16} className="text-forest-700" /> {t.wallet}</p>
           </div>
@@ -66,7 +66,7 @@ export default function SecretHome({ priv, t, lang, go, onExit }) {
           )}
         </div>
 
-        <div className="rounded-2xl bg-white p-4 shadow-sm">
+        <div className="rounded-xl border border-sand-200 bg-white p-4">
           <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted">{t.myPath}</p>
           <ol>
             {STEPS.map((step, i) => {
@@ -87,7 +87,7 @@ export default function SecretHome({ priv, t, lang, go, onExit }) {
           </ol>
         </div>
 
-        <div className="rounded-2xl bg-white p-4 shadow-sm">
+        <div className="rounded-xl border border-sand-200 bg-white p-4">
           <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">{t.updates}</p>
           {priv.messages.length === 0 && <p className="text-sm text-muted">{t.noUpdates}</p>}
           <ul className="space-y-2.5">

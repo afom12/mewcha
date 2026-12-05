@@ -25,13 +25,13 @@ export default function HelpGuide({ t, lang, go, onExit }) {
   }
 
   return (
-    <div className={`flex h-full flex-col bg-sand-50 ${am ? 'am' : ''}`}>
-      <header className="flex items-center justify-between bg-forest-900 px-3 py-3.5 text-sand-50">
+    <div className={`flex h-full flex-col bg-sand-100 ${am ? 'am' : ''}`}>
+      <header className="flex items-center justify-between border-b border-sand-200 bg-white px-3 py-3 text-ink">
         <div className="flex items-center gap-1">
-          <button onClick={() => go('home')} className="rounded-full p-1.5 hover:bg-white/10" aria-label={t.back}><ChevronLeft size={20} /></button>
-          <div><p className="font-semibold leading-tight">{t.goals}</p><p className="text-[11px] text-forest-200">{am ? 'ጥያቄና መልስ' : 'Questions & answers'}</p></div>
+          <button onClick={() => go('home')} className="rounded-full p-1.5 hover:bg-sand-100" aria-label={t.back}><ChevronLeft size={20} /></button>
+          <div><p className="font-semibold leading-tight">{t.goals}</p><p className="text-[11px] text-muted">{am ? 'ጥያቄና መልስ' : 'Questions & answers'}</p></div>
         </div>
-        <button onClick={onExit} className="flex items-center gap-1 rounded-full bg-white/12 px-3 py-1.5 text-xs font-semibold hover:bg-white/20"><X size={14} /> {t.exit}</button>
+        <button onClick={onExit} className="flex items-center gap-1 rounded-full border border-sand-300 px-3 py-1.5 text-xs font-semibold text-ink hover:bg-sand-100"><X size={14} /> {t.exit}</button>
       </header>
 
       <div className="no-scrollbar flex-1 space-y-3 overflow-y-auto p-4">
@@ -40,7 +40,7 @@ export default function HelpGuide({ t, lang, go, onExit }) {
             <p className="px-1 text-[13px] text-muted">{am ? 'ስለ መብትሽ ወይም የት እርዳታ እንደምታገኚ ጠይቂ። ጥያቄሽ አይቀመጥም።' : 'Ask about your rights or where to find help. Your question is not saved.'}</p>
             <div className="space-y-2">
               {SUGGEST[lang].map((s) => (
-                <button key={s} onClick={() => ask(s)} className="block w-full rounded-xl bg-white px-3.5 py-2.5 text-left text-[13px] shadow-sm hover:bg-forest-100/50">{s}</button>
+                <button key={s} onClick={() => ask(s)} className="block w-full rounded-xl bg-white px-3.5 py-2.5 text-left text-[13px] hover:bg-forest-100/50">{s}</button>
               ))}
             </div>
           </>
@@ -49,7 +49,7 @@ export default function HelpGuide({ t, lang, go, onExit }) {
         {res && !busy && (
           <div className="slide-in space-y-3">
             <p className="rounded-xl bg-forest-800/5 px-3.5 py-2 text-[13px] font-medium text-forest-900">“{q}”</p>
-            <div className="rounded-2xl bg-white p-4 shadow-sm">
+            <div className="rounded-xl border border-sand-200 bg-white p-4">
               <p className="mb-2 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-gold-600"><Sparkles size={13} /> {am ? 'መልስ' : 'Answer'}</p>
               <p className="text-[14px] leading-relaxed">{res.answer}</p>
             </div>

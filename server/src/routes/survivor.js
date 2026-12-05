@@ -68,7 +68,7 @@ r.post('/login', pinLimiter, async (req, res) => {
   }
   setSurvivorSession(res, s.id, mode)
   // Normal and duress return exactly the same response.
-  res.json({ ok: true, view: mode === 'secret' ? 'private' : 'bank' })
+  res.json({ ok: true, view: mode === 'secret' ? 'private' : 'notes' })
 })
 
 // Hold-for-help on the PIN screen. Always answers the same way.
@@ -93,11 +93,19 @@ r.post('/leave-private', survivorSession(), (req, res) => {
 
 r.post('/logout', (req, res) => { clearSurvivorSession(res); res.status(204).end() })
 
-r.get('/bank', survivorSession(), async (req, res) => {
-  const s = await one('SELECT name, account_no, balance FROM survivors WHERE id = ?', [req.survivor.id])
-  const tx = await all('SELECT id, label, amount, ts FROM transactions WHERE survivor_id = ? AND visible = 1 ORDER BY ts DESC LIMIT 8', [req.survivor.id])
-  const goals = await all('SELECT id, name, amount, target FROM goals WHERE survivor_id = ?', [req.survivor.id])
-  res.json({ name: s.name, accountNo: s.account_no, balance: s.balance, transactions: tx, goals })
+// The cover app's private notes. Same for every PIN mode, so the danger PIN shows exactly what the normal PIN shows.
+r.get('/notes', survivorSession(), async (req, res) => {
+  res.json({ notes: await all('SELECT id, text, ts FROM notes WHERE survivor_id = ? ORDER BY ts DESC LIMIT 50', [req.survivor.id]) })
+})
+r.post('/notes', survivorSession(), async (req, res) => {
+  const text = z.string().trim().min(1).max(300).safeParse(req.body?.text)
+  if (!text.success) return res.status(400).json({ error: 'Write a short note' })
+  await run('INSERT INTO notes VALUES (?,?,?,?)', [randomId('n'), req.survivor.id, text.data, Date.now()])
+  res.status(201).json({ ok: true })
+})
+r.delete('/notes/:id', survivorSession(), async (req, res) => {
+  await run('DELETE FROM notes WHERE id = ? AND survivor_id = ?', [req.params.id, req.survivor.id])
+  res.status(204).end()
 })
 
 // ---------- Private area (secret PIN only) ----------

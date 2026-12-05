@@ -1,7 +1,7 @@
-import { X, ShieldCheck, KeyRound, Hand, LogOut, PhoneOff, Info, Siren } from 'lucide-react'
+import { X, ShieldCheck, KeyRound, Hand, LogOut, PhoneOff, Info, Siren, Phone } from 'lucide-react'
 import { api } from '../lib/api'
 
-const ICONS = [KeyRound, Hand, LogOut, PhoneOff, Info, Siren]
+const ICONS = [KeyRound, Hand, LogOut, PhoneOff, Info, Phone, Siren]
 
 // Shown the first time she opens the hidden area (and any time from "Safety plan").
 // Designed for panic: one thing to remember, everything else is a gesture.
@@ -12,13 +12,13 @@ export default function SafetyPlan({ t, lang, go, onExit, seen, onDone }) {
     go('home')
   }
   return (
-    <div className={`flex h-full flex-col bg-sand-50 ${lang === 'am' ? 'am' : ''}`}>
-      <header className="flex items-center justify-between bg-forest-900 px-4 py-3.5 text-sand-50">
+    <div className={`flex h-full flex-col bg-sand-100 ${lang === 'am' ? 'am' : ''}`}>
+      <header className="flex items-center justify-between border-b border-sand-200 bg-white px-4 py-3 text-ink">
         <div>
           <p className="font-semibold leading-tight">{t.goals}</p>
-          <p className="text-[11px] text-forest-200">{t.personal}</p>
+          <p className="text-[11px] text-muted">{t.personal}</p>
         </div>
-        <button onClick={onExit} className="flex items-center gap-1 rounded-full bg-white/12 px-3 py-1.5 text-xs font-semibold hover:bg-white/20">
+        <button onClick={onExit} className="flex items-center gap-1 rounded-full border border-sand-300 px-3 py-1.5 text-xs font-semibold text-ink hover:bg-sand-100">
           <X size={14} /> {t.exit}
         </button>
       </header>
@@ -34,7 +34,7 @@ export default function SafetyPlan({ t, lang, go, onExit, seen, onDone }) {
           const Icon = ICONS[i]
           const urgent = i === t.plan.length - 1
           return (
-            <div key={i} className={`flex gap-3 rounded-xl p-3.5 ${urgent ? 'bg-danger-50 ring-1 ring-danger-100' : 'bg-white shadow-sm'}`}>
+            <div key={i} className={`flex gap-3 rounded-xl p-3.5 ${urgent ? 'bg-danger-50 ring-1 ring-danger-100' : 'bg-white'}`}>
               <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${urgent ? 'bg-danger-600 text-white' : 'bg-forest-100 text-forest-800'}`}><Icon size={16} /></span>
               <div>
                 <p className="text-[13px] font-semibold leading-snug">{title}</p>

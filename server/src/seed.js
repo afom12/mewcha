@@ -57,9 +57,9 @@ export async function seed({ force = false } = {}) {
   const [pn, ps, pd] = await Promise.all(Object.values(DEMO.pins).map((p) => bcrypt.hash(p, 10)))
   add(`INSERT INTO survivors (id, name, phone, account_no, pin_normal, pin_secret, pin_duress, balance, wallet_balance)
        VALUES (?,?,?,?,?,?,?,?,?)`, ['s-selam', 'Selam A.', DEMO.survivorPhone, '1000 2345 4417', pn, ps, pd, 2450, 0])
-  add('INSERT INTO goals VALUES (?,?,?,?,?)', ['g-holiday', 's-selam', 'Holiday', 350, 2000])
-  for (const [label, amount, ago, visible] of [['Salary', 3000, 3 * D, 1], ['Shop, Merkato', -180, 2 * D, 1], ['Airtime', -50, D, 1]]) {
-    add('INSERT INTO transactions VALUES (?,?,?,?,?,?)', [randomId('t'), 's-selam', label, amount, visible, now - ago])
+  // Her ordinary notes: what anyone sees behind the normal or danger PIN.
+  for (const [text, ago] of [['Church on Sunday, 7:00', 4 * D], ['Electricity bill before the 30th', 3 * D], ['School meeting for Abel, Thursday 2:00', 2 * D], ['Buy teff, oil and onions', D]]) {
+    add('INSERT INTO notes VALUES (?,?,?,?)', [randomId('n'), 's-selam', text, now - ago])
   }
 
   const others = [

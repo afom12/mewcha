@@ -1,5 +1,6 @@
 // Public endpoints: organisation public key, round-up fund, and the USSD gateway.
 import { Router } from 'express'
+import { gregToEth, gregToJdn, jdnToEth, upcomingHolidays, MONTHS } from '../ethiopic.js'
 import { z } from 'zod'
 import rateLimit from 'express-rate-limit'
 import { all, one, run, transaction } from '../db.js'
@@ -58,27 +59,43 @@ r.post('/fund/purchase', rateLimit({ windowMs: 60_000, limit: 60 }), async (req,
 // SIMULATION: no telecom integration. The endpoint follows the request format USSD aggregators use
 // (POST sessionId, serviceCode, phoneNumber, text; reply "CON ..." to continue or "END ..." to finish),
 // so a real short code could be connected in a later phase. "text" holds every input so far, joined by "*".
+// The USSD cover is an ordinary calendar service: today's date, the next holiday, and PIN-locked reminders.
 const T = {
   en: {
-    menu: 'CON Demo Bank (simulated)\n1. Balance\n2. Send money\n3. Savings goals\n4. Airtime\n9. አማርኛ',
+    menu: 'CON Calendar service (simulated)\n1. Today\'s date\n2. Next holiday\n3. My reminders\n9. አማርኛ',
     pin: 'CON Enter your PIN:', wrong: 'END Incorrect PIN.', locked: 'END Too many attempts. Try later.',
-    unavailable: 'END This service is available in the full app.', invalid: 'END Invalid choice.', notFor: 'END This service is not available for your number.',
-    balance: (b) => `END Balance: ${b} ETB\nThank you.`, goals: (g) => `END Savings goals:\n${g}`,
+    invalid: 'END Invalid choice.', notFor: 'END This service is not available for your number.',
+    today: (d) => `END Today: ${d}`, holiday: (h) => `END Next holiday: ${h}`,
+    reminders: (n) => `END Your reminders:\n${n || 'No reminders yet.'}`,
     secret: (w) => `CON Assistance wallet: ${w} ETB\n1. Request help\n0. Exit`, bye: 'END Goodbye.',
     urgency: 'CON Do you need help today?\n1. Yes, urgent\n2. Call me back later',
     time: 'CON Best time to call you?\n1. Morning\n2. Afternoon\n3. Evening',
     saved: 'END Your request is saved.\nThank you.',
   },
   am: {
-    menu: 'CON Demo Bank\n1. ሂሳብ\n2. ገንዘብ ላክ\n3. የቁጠባ ግቦች\n4. የአየር ሰዓት',
+    menu: 'CON የቀን መቁጠሪያ አገልግሎት\n1. የዛሬ ቀን\n2. ቀጣይ በዓል\n3. ማስታወሻዎቼ',
     pin: 'CON ፒንዎን ያስገቡ፦', wrong: 'END የተሳሳተ ፒን።', locked: 'END ብዙ ሙከራ ተደርጓል። ቆይተው ይሞክሩ።',
-    unavailable: 'END ይህ አገልግሎት በሙሉ መተግበሪያው ላይ ይገኛል።', invalid: 'END የተሳሳተ ምርጫ።', notFor: 'END ይህ አገልግሎት ለቁጥርዎ አይገኝም።',
-    balance: (b) => `END ቀሪ ሂሳብ፦ ${b} ብር\nእናመሰግናለን።`, goals: (g) => `END የቁጠባ ግቦች፦\n${g}`,
+    invalid: 'END የተሳሳተ ምርጫ።', notFor: 'END ይህ አገልግሎት ለቁጥርዎ አይገኝም።',
+    today: (d) => `END ዛሬ፦ ${d}`, holiday: (h) => `END ቀጣይ በዓል፦ ${h}`,
+    reminders: (n) => `END ማስታወሻዎችሽ፦\n${n || 'እስካሁን ማስታወሻ የለም።'}`,
     secret: (w) => `CON የድጋፍ ቦርሳ፦ ${w} ብር\n1. እርዳታ ጠይቂ\n0. ውጪ`, bye: 'END ደህና ሁኚ።',
     urgency: 'CON ዛሬ እርዳታ ያስፈልግሻል?\n1. አዎ፣ አስቸኳይ\n2. በኋላ ደውሉልኝ',
     time: 'CON ለመደወል አመቺ ሰዓት?\n1. ጠዋት\n2. ከሰዓት\n3. ማታ',
     saved: 'END ጥያቄሽ ተቀምጧል።\nእናመሰግናለን።',
   },
+}
+
+function ethDateText(lang) {
+  const now = new Date()
+  const e = gregToEth(now)
+  return `${MONTHS[lang][e.m - 1]} ${e.d}, ${e.y}`
+}
+function nextHolidayText(lang) {
+  const now = new Date()
+  const [h] = upcomingHolidays(gregToJdn(now.getFullYear(), now.getMonth() + 1, now.getDate()), 1, lang)
+  if (!h) return '-'
+  const e = jdnToEth(h.jdn)
+  return `${h.name}, ${MONTHS[lang][e.m - 1]} ${e.d}`
 }
 
 r.post('/ussd', rateLimit({ windowMs: 60_000, limit: 120 }), async (req, res) => {
@@ -93,8 +110,9 @@ r.post('/ussd', rateLimit({ windowMs: 60_000, limit: 120 }), async (req, res) =>
   if (!s) return res.send(t.notFor)
   if (parts.length === 0) return res.send(t.menu)
   const [choice, pin, ...rest] = parts
-  if (choice === '2' || choice === '4') return res.send(t.unavailable)
-  if (choice !== '1' && choice !== '3') return res.send(t.invalid)
+  if (choice === '1') return res.send(t.today(ethDateText(lang)))
+  if (choice === '2') return res.send(t.holiday(nextHolidayText(lang)))
+  if (choice !== '3') return res.send(t.invalid)
   if (pin === undefined) return res.send(t.pin)
   if (s.locked_until && s.locked_until > Date.now()) return res.send(t.locked)
   const mode = await identifyPin(s, pin)
@@ -108,10 +126,9 @@ r.post('/ussd', rateLimit({ windowMs: 60_000, limit: 120 }), async (req, res) =>
     publish('cases', 'alerts')
   }
   // Normal and danger PIN see the same ordinary screens.
-  if (choice === '1' || mode !== 'secret') {
-    if (choice === '1') return res.send(t.balance(s.balance.toLocaleString('en-US', { minimumFractionDigits: 2 })))
-    const goals = await all('SELECT name, amount, target FROM goals WHERE survivor_id = ?', [s.id])
-    return res.send(t.goals(goals.map((g) => `${g.name}: ${g.amount}/${g.target}`).join('\n')))
+  if (mode !== 'secret') {
+    const notes = await all('SELECT text FROM notes WHERE survivor_id = ? ORDER BY ts DESC LIMIT 3', [s.id])
+    return res.send(t.reminders(notes.map((n) => `- ${n.text}`).join('\n')))
   }
   const [action, urgency, time] = rest
   if (action === undefined) return res.send(t.secret(s.wallet_balance.toLocaleString()))

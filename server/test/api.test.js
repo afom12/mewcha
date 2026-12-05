@@ -36,9 +36,10 @@ const phone = new Client()
 assert.equal((await phone.post('/api/s/link', { phone: '0900000001', pin: '4321' })).status, 401); ok('danger PIN cannot link a phone')
 assert.equal((await phone.post('/api/s/link', { phone: '0900000001', pin: '1234' })).status, 200); ok('phone linked with normal PIN')
 
-let r = await phone.post('/api/s/login', { pin: '1234' }); assert.equal(r.data.view, 'bank')
+let r = await phone.post('/api/s/login', { pin: '1234' }); assert.equal(r.data.view, 'notes')
 assert.equal((await phone.get('/api/s/private')).status, 404); ok('normal PIN cannot open private area')
-const bank = (await phone.get('/api/s/bank')).data; assert.equal(bank.balance, 2450); ok('bank view works')
+const notes = (await phone.get('/api/s/notes')).data.notes; assert.ok(notes.length >= 4 && notes.every((n) => !/help|case|wallet/i.test(n.text))); ok('normal PIN opens only ordinary private notes')
+assert.equal((await phone.post('/api/s/notes', { text: 'Pick up bread' })).status, 201); ok('notes are a real, working feature')
 
 const normalResp = JSON.stringify((await phone.post('/api/s/login', { pin: '1234' })).data)
 const duressResp = JSON.stringify((await phone.post('/api/s/login', { pin: '4321' })).data)
@@ -98,7 +99,7 @@ r = await cw.post(`/api/cw/cases/${selam.id}/referrals`, { serviceId: 'svc-osc',
 assert.equal(r.status, 200); ok('consent-based referral sent')
 priv = await (async () => { await phone.post('/api/s/login', { pin: '5678' }); return (await phone.get('/api/s/private')).data })()
 assert.equal(priv.wallet.balance, 13000); assert.equal(priv.wallet.entries.length, 2); assert.equal(priv.pathway, 'sheltered'); assert.ok(priv.messages.length >= 3); ok('Selam’s wallet shows emergency + recovery grants, safe place and messages')
-assert.equal((await phone.get('/api/s/bank')).data.balance, 2450); ok('the simulated bank view is separate from her assistance wallet')
+assert.ok(!JSON.stringify((await phone.get('/api/s/notes')).data).includes('13000')); ok('her ordinary notes never show the assistance wallet')
 
 // Provider
 const pr = (await osc.get('/api/provider/referrals')).data
@@ -119,11 +120,11 @@ assert.equal((await teller.post('/api/branch/referral', { alias: 'Almaz', danger
 
 // USSD (real aggregator protocol)
 const u = new Client(); const ussd = (text) => u.post('/api/ussd', { sessionId: 'x1', serviceCode: '*889#', phoneNumber: '+251900000001', text }, true)
-assert.match((await ussd('')).data, /^CON Demo Bank \(simulated\)/)
+assert.match((await ussd('')).data, /^CON Calendar service \(simulated\)/)
 assert.match((await ussd('3*5678')).data, /Assistance wallet/)
 assert.match((await ussd('3*5678*1*1*2')).data, /^END Your request is saved/)
-assert.match((await ussd('1*4321')).data, /^END Balance/); ok('USSD (simulated): menu, secret menu, help request, duress')
-assert.match((await ussd('9')).data, /ሂሳብ/)
+assert.match((await ussd('1')).data, /^END Today: \w+ \d+, 20\d\d/); assert.match((await ussd('3*4321')).data, /^END Your reminders/); ok('USSD (simulated): menu, secret menu, help request, duress')
+assert.match((await ussd('9')).data, /ማስታወሻዎቼ/)
 assert.match((await ussd('9*3*5678*1*2*3')).data, /ተቀምጧል/); ok('USSD in Amharic')
 
 // Admin

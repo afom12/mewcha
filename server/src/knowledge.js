@@ -39,8 +39,8 @@ export const KNOWLEDGE = [
   },
   {
     id: 'k-danger', keywords: ['danger', 'now', 'kill', 'emergency', 'urgent', 'scared', 'tonight', 'አደጋ', 'አሁን', 'ሊገድለኝ', 'አስቸኳይ', 'ፈራሁ'],
-    en: { title: 'If you are in danger now', text: 'Call the police on 991. If you are forced to open your phone, type your PIN backwards: your helper is alerted silently. If you cannot remember any PIN, hold the logo for 3 seconds on the PIN screen.' },
-    am: { title: 'አሁን አደጋ ላይ ከሆንሽ', text: 'ለፖሊስ 991 ደውዪ። ስልኩን እንድትከፍቺ ከተገደድሽ ፒንሽን ከኋላ ወደ ፊት አስገቢ፤ ረዳትሽ በድብቅ ይነገረዋል። ምንም ፒን ማስታወስ ካልቻልሽ በፒን ገጹ ላይ ምልክቱን ለ3 ሰከንድ ተጭነሽ ያዢ።' },
+    en: { title: 'If you are in danger now', text: 'Call the police on 991, or the free national GBV helpline 7711. If you are forced to open your phone, type your PIN backwards: your helper is alerted silently. If you cannot remember any PIN, hold the app icon at the top for 3 seconds.' },
+    am: { title: 'አሁን አደጋ ላይ ከሆንሽ', text: 'ለፖሊስ 991 ወይም ለነጻው ብሔራዊ የጾታዊ ጥቃት የእርዳታ መስመር 7711 ደውዪ። ስልኩን እንድትከፍቺ ከተገደድሽ ፒንሽን ከኋላ ወደ ፊት አስገቢ፤ ረዳትሽ በድብቅ ይነገረዋል። ምንም ፒን ማስታወስ ካልቻልሽ በፒን ገጹ ላይ ምልክቱን ለ3 ሰከንድ ተጭነሽ ያዢ።' },
   },
   {
     id: 'k-online', keywords: ['online', 'photo', 'picture', 'facebook', 'telegram', 'tiktok', 'blackmail', 'harass', 'message', 'ፎቶ', 'ምስል', 'ቴሌግራም', 'ፌስቡክ', 'ማስፈራራት', 'መልእክት'],

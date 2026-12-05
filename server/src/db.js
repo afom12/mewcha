@@ -53,12 +53,9 @@ CREATE TABLE IF NOT EXISTS survivors (
 CREATE TABLE IF NOT EXISTS devices (
   token_hash TEXT PRIMARY KEY, survivor_id TEXT NOT NULL REFERENCES survivors(id), created_at INTEGER NOT NULL
 );
-CREATE TABLE IF NOT EXISTS transactions (
-  id TEXT PRIMARY KEY, survivor_id TEXT NOT NULL, label TEXT NOT NULL, amount REAL NOT NULL,
-  visible INTEGER NOT NULL, ts INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS goals (
-  id TEXT PRIMARY KEY, survivor_id TEXT NOT NULL, name TEXT NOT NULL, amount REAL NOT NULL, target REAL NOT NULL
+-- Ordinary private notes of the cover app (a calendar). Real, editable, nothing invented.
+CREATE TABLE IF NOT EXISTS notes (
+  id TEXT PRIMARY KEY, survivor_id TEXT NOT NULL, text TEXT NOT NULL, ts INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS wallet_entries (
   id TEXT PRIMARY KEY, survivor_id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('emergency','recovery')),
@@ -120,17 +117,17 @@ CREATE INDEX IF NOT EXISTS idx_referrals_case ON referrals(case_id);
 `
 
 // Children before parents, so foreign keys are never violated.
-const TABLES = ['devices', 'transactions', 'goals', 'messages', 'wallet_entries', 'grant_requests', 'case_events', 'alerts', 'referrals', 'cash_codes', 'cases',
+const TABLES = ['devices', 'notes', 'messages', 'wallet_entries', 'grant_requests', 'case_events', 'alerts', 'referrals', 'cash_codes', 'cases',
   'survivors', 'users', 'services', 'org_keys', 'fund', 'donations', 'customers', 'audit']
 
 // Bump when the schema changes: an older local database is rebuilt (it only ever holds demo data).
-const SCHEMA_VERSION = 2
+const SCHEMA_VERSION = 3
 
 export async function migrate() {
   const v = Number((await db.execute('PRAGMA user_version')).rows[0].user_version)
   if (v !== SCHEMA_VERSION) {
     await db.execute('PRAGMA foreign_keys = OFF')
-    for (const t of TABLES) await db.execute(`DROP TABLE IF EXISTS ${t}`)
+    for (const t of [...TABLES, 'transactions', 'goals']) await db.execute(`DROP TABLE IF EXISTS ${t}`)
     await db.execute('PRAGMA foreign_keys = ON')
   }
   const statements = SCHEMA.split(';').map((s) => s.trim()).filter(Boolean)
