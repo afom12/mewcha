@@ -26,7 +26,9 @@ const fromTri = (v) => (v === 'yes' ? true : v === 'no' ? false : null)
 export function emptyDetails() {
   return { description: '', offers: [], coverage: [], eligibility: '', acceptsChildren: '', languages: [], accepting: '' }
 }
-export function detailsFromFacts(f) {
+// Missing facts (null/undefined) give the empty form: nothing is invented, every field stays "not stated".
+export function detailsFromFacts(facts) {
+  const f = facts ?? {}
   return {
     description: f.description ?? '', offers: f.offers ?? [], coverage: f.coverage ?? [], eligibility: f.eligibility ?? '',
     acceptsChildren: toTri(f.acceptsChildren), languages: f.languages ?? [], accepting: toTri(f.accepting),

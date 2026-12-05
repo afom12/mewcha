@@ -93,7 +93,18 @@ CREATE TABLE IF NOT EXISTS referrals (
   id TEXT PRIMARY KEY, case_id TEXT NOT NULL, service_id TEXT NOT NULL, alias TEXT NOT NULL,
   needs TEXT NOT NULL, urgency TEXT NOT NULL, safe_time TEXT, summary TEXT NOT NULL,
   consent_at INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'sent', outcome_note TEXT,
-  created_by TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+  created_by TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+  -- status: proposed (not shared) -> sent -> accepted -> completed, or declined / consent_declined / withdrawn / cancelled.
+  consent_channel TEXT, sent_at INTEGER, accepted_at INTEGER, completed_at INTEGER
+);
+-- Survivor-safe progress: codes and timestamps only, never free text.
+CREATE TABLE IF NOT EXISTS case_progress (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, case_id TEXT NOT NULL, ts INTEGER NOT NULL, kind TEXT NOT NULL, ref_id TEXT
+);
+-- "Please update me" / "I need help sooner" from her private area, on her existing case.
+CREATE TABLE IF NOT EXISTS survivor_requests (
+  id TEXT PRIMARY KEY, case_id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('update','sooner','withdrawal')),
+  created_at INTEGER NOT NULL, seen_at INTEGER, seen_by TEXT
 );
 CREATE TABLE IF NOT EXISTS cash_codes (
   id TEXT PRIMARY KEY, code_hash TEXT UNIQUE NOT NULL, case_id TEXT NOT NULL, amount REAL NOT NULL,
@@ -112,14 +123,24 @@ CREATE TABLE IF NOT EXISTS customers (
 CREATE TABLE IF NOT EXISTS audit (
   id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, actor TEXT NOT NULL, role TEXT NOT NULL, action TEXT NOT NULL
 );
--- Community Support Network. Deliberately NO column links a volunteer to a survivor, case, referral or shelter.
+-- Volunteers (temporary emergency hosts). No column here links to a survivor, case, referral or shelter.
 CREATE TABLE IF NOT EXISTS volunteers (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, phone TEXT NOT NULL UNIQUE,
   area TEXT NOT NULL, languages TEXT NOT NULL, categories TEXT NOT NULL, availability TEXT NOT NULL,
   experience TEXT NOT NULL, motivation TEXT,
   status TEXT NOT NULL CHECK (status IN ('applied','under_review','verified','trained','approved','rejected','suspended')),
   consent_version TEXT NOT NULL, verified_by TEXT, verification_note TEXT, trained_at INTEGER,
-  decided_by TEXT, decision_note TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+  decided_by TEXT, decision_note TEXT, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+  -- Temporary emergency hosting. host_status NULL = not a host application. No exact address is stored.
+  host_status TEXT, general_area TEXT, accommodation_type TEXT, private_space INTEGER, capacity INTEGER,
+  accepts_children INTEGER, household TEXT, safeguarding_note TEXT, host_references TEXT
+);
+-- The only link between a host and a case. Created by a caseworker, readable only through the caseworker API.
+CREATE TABLE IF NOT EXISTS host_placements (
+  id TEXT PRIMARY KEY, case_id TEXT NOT NULL, volunteer_id TEXT NOT NULL REFERENCES volunteers(id),
+  status TEXT NOT NULL CHECK (status IN ('planned','active','transitioned','ended')), people INTEGER NOT NULL,
+  suitability_note TEXT NOT NULL, transition_plan TEXT NOT NULL, review_at INTEGER NOT NULL, consent_at INTEGER NOT NULL,
+  last_note TEXT, created_by TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS opportunities (
   id TEXT PRIMARY KEY, org TEXT NOT NULL, title TEXT NOT NULL, category TEXT NOT NULL, area TEXT NOT NULL,
@@ -137,8 +158,23 @@ CREATE INDEX IF NOT EXISTS idx_referrals_case ON referrals(case_id);
 `
 
 // Children before parents, so foreign keys are never violated.
-const TABLES = ['volunteer_assignments', 'opportunities', 'volunteers', 'devices', 'notes', 'messages', 'wallet_entries', 'grant_requests', 'case_events', 'alerts', 'referrals', 'cash_codes', 'cases',
+const TABLES = ['case_progress', 'survivor_requests', 'host_placements', 'volunteer_assignments', 'opportunities', 'volunteers', 'devices', 'notes', 'messages', 'wallet_entries', 'grant_requests', 'case_events', 'alerts', 'referrals', 'cash_codes', 'cases',
   'survivors', 'users', 'services', 'org_keys', 'fund', 'donations', 'customers', 'audit']
+
+// Columns added after SCHEMA_VERSION 5. Added in place, so existing data is kept (no version bump, no rebuild).
+const ADDED_COLUMNS = {
+  referrals: { consent_channel: 'TEXT', sent_at: 'INTEGER', accepted_at: 'INTEGER', completed_at: 'INTEGER' },
+  volunteers: { host_status: 'TEXT', general_area: 'TEXT', accommodation_type: 'TEXT', private_space: 'INTEGER', capacity: 'INTEGER',
+    accepts_children: 'INTEGER', household: 'TEXT', safeguarding_note: 'TEXT', host_references: 'TEXT' },
+}
+async function addMissingColumns() {
+  for (const [table, columns] of Object.entries(ADDED_COLUMNS)) {
+    const have = new Set((await db.execute(`PRAGMA table_info(${table})`)).rows.map((r) => r.name))
+    for (const [name, type] of Object.entries(columns)) {
+      if (!have.has(name)) await db.execute(`ALTER TABLE ${table} ADD COLUMN ${name} ${type}`)
+    }
+  }
+}
 
 // Bump when the schema changes: an older local database is rebuilt (it only ever holds demo data).
 const SCHEMA_VERSION = 5
@@ -152,6 +188,7 @@ export async function migrate() {
   }
   const statements = SCHEMA.split(';').map((s) => s.trim()).filter(Boolean)
   await db.batch(statements, 'write')
+  await addMissingColumns()
   if (v !== SCHEMA_VERSION) await db.execute(`PRAGMA user_version = ${SCHEMA_VERSION}`)
 }
 

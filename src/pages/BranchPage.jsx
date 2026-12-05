@@ -35,9 +35,11 @@ function Referral() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }))
-  const ready = form.danger !== null && form.children !== null && form.safePhone !== null
+  const nameOk = form.alias.trim().length >= 2
+  const ready = nameOk && form.danger !== null && form.children !== null && form.safePhone !== null
 
   async function submit() {
+    if (!nameOk) { setError('Enter her full name (demo example: Fiyda).'); return }
     setBusy(true); setError('')
     try {
       // Encrypted on this computer before it is sent.
@@ -46,7 +48,7 @@ function Referral() {
         note: `Service point referral. Safe phone: ${form.safePhone ? 'yes' : 'no, will return to the service point'}. ${form.note}`.trim(),
       }, await orgPublicKey('/api/branch/org-key'))
       const { caseId } = await api('/branch/referral', { method: 'POST', body: {
-        alias: form.alias || undefined, danger: form.danger, safeTime: form.safePhone ? form.safeTime : null, encrypted,
+        alias: form.alias.trim(), danger: form.danger, safeTime: form.safePhone ? form.safeTime : null, encrypted,
       } })
       setDone(caseId)
     } catch (e) { setError(e.message) } finally { setBusy(false) }
@@ -83,8 +85,16 @@ function Referral() {
         ) : (
           <div className="space-y-4">
             <div><p className="font-display text-2xl text-forest-950">Discreet referral</p><p className="text-xs text-muted">Only what is needed. Encrypted before it leaves this computer.</p></div>
-            <label className="block text-sm font-medium">First name or initials (optional)
-              <input value={form.alias} maxLength={40} onChange={(e) => set('alias', e.target.value)} className="mt-1 w-full rounded-lg border border-sand-300 px-3 py-2 text-sm outline-none focus:border-forest-600" />
+            <label className="block text-sm font-medium">Full name
+              <input
+                value={form.alias}
+                maxLength={80}
+                onChange={(e) => set('alias', e.target.value)}
+                placeholder="e.g. Fiyda"
+                autoComplete="name"
+                className="mt-1 w-full rounded-lg border border-sand-300 px-3 py-2 text-sm outline-none focus:border-forest-600"
+              />
+              <span className="mt-1 block text-xs text-muted">Required. Demo example: Fiyda (not a real person).</span>
             </label>
             <YesNo label="Is she in immediate danger?" value={form.danger} onChange={(v) => set('danger', v)} />
             <YesNo label="Are children with her or at risk?" value={form.children} onChange={(v) => set('children', v)} />

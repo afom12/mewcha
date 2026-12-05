@@ -5,22 +5,33 @@ import { QUESTIONS, scoreRisk } from '../lib/risk'
 import { encryptForOrg, orgPublicKey } from '../lib/crypto'
 
 export default function HelpForm({ t, lang, go, onExit }) {
+  const [fullName, setFullName] = useState('')
   const [answers, setAnswers] = useState({})
   const [safeTime, setSafeTime] = useState('afternoon')
   const [note, setNote] = useState('')
   const [phase, setPhase] = useState('form') // form | sending | sent
   const [error, setError] = useState('')
   const am = lang === 'am'
-  const answered = QUESTIONS.every((q) => typeof answers[q.id] === 'boolean')
+  const nameOk = fullName.trim().length >= 2
+  const answered = nameOk && QUESTIONS.every((q) => typeof answers[q.id] === 'boolean')
 
   async function send() {
+    if (!nameOk) { setError(am ? 'ሙሉ ስምሽን አስገቢ።' : 'Enter your full name.'); return }
     setPhase('sending'); setError('')
     try {
       // 1. Priority is worked out on the phone. 2. Answers are encrypted on the phone.
       // 3. Only ciphertext and the priority level are sent to the server.
       const risk = scoreRisk(answers)
       const encrypted = await encryptForOrg({ answers, note: note.trim(), lang }, await orgPublicKey())
-      await api('/s/help', { method: 'POST', body: { risk: { level: risk.level, score: risk.score, max: risk.max }, safeTime, encrypted } })
+      await api('/s/help', {
+        method: 'POST',
+        body: {
+          fullName: fullName.trim(),
+          risk: { level: risk.level, score: risk.score, max: risk.max },
+          safeTime,
+          encrypted,
+        },
+      })
       setPhase('sent')
       setTimeout(() => go('home'), 2200)
     } catch (e) {
@@ -51,6 +62,18 @@ export default function HelpForm({ t, lang, go, onExit }) {
       </header>
 
       <div className="no-scrollbar flex-1 space-y-2 overflow-y-auto p-4">
+        <label className="block rounded-xl bg-white px-3.5 py-3">
+          <span className="text-[13px] font-medium">{t.fullName}</span>
+          <input
+            value={fullName}
+            onChange={(e) => setFullName(e.target.value)}
+            maxLength={80}
+            autoComplete="name"
+            placeholder={t.fullNamePh}
+            className="mt-2 w-full rounded-lg border border-sand-300 px-3 py-2 text-[13px] outline-none focus:border-forest-600"
+          />
+          <span className="mt-1.5 block text-[11px] text-muted">{t.fullNameHint}</span>
+        </label>
         {QUESTIONS.map((q) => (
           <div key={q.id} className="flex items-center justify-between gap-3 rounded-xl bg-white px-3.5 py-3" data-question={q.id}>
             <span className="text-[13px] leading-snug">{q[lang]}</span>

@@ -11,6 +11,7 @@ import { raiseAlert, openCaseFor, pathwayFor, event, message, parseMessage, LEVE
 import { publish } from '../events.js'
 import { audit } from '../audit.js'
 import { guide } from '../ai.js'
+import { record, survivorProgress } from '../progress.js'
 
 const r = Router()
 // Only FAILED attempts count, so normal use (many correct logins) is never blocked.
@@ -123,6 +124,7 @@ r.get('/private', priv, async (req, res) => {
     recovery,
     messages: messages.map((m) => ({ ...m, text: parseMessage(m.text) })),
     pathway: c ? pathwayFor(c.status) : 'none',
+    progress: await survivorProgress({ all, one }, id),
     safetyPlanSeen: !!s.safety_plan_seen,
   })
 })
@@ -144,6 +146,7 @@ r.post('/recovery', priv, async (req, res) => {
       await tx.run('INSERT INTO grant_requests (id, case_id, survivor_id, purpose, amount, note, created_at) VALUES (?,?,?,?,?,?,?)',
         [randomId('G-'), c.id, req.survivor.id, body.data.purpose, body.data.amount, body.data.note ?? null, Date.now()])
       await event(tx, c.id, 'system', `Recovery support requested: ${body.data.amount.toLocaleString()} ETB for ${RECOVERY_PURPOSES[body.data.purpose][0]}`)
+      await record(tx, c.id, 'recovery_requested')
       await message(tx, req.survivor.id, 'Your recovery support request was received. Your helper will review it.', 'የማገገሚያ ድጋፍ ጥያቄሽ ደርሷል። ረዳትሽ ይገመግመዋል።')
     })
     publish('cases', 'survivor')
@@ -154,6 +157,7 @@ r.post('/recovery', priv, async (req, res) => {
 })
 
 const helpSchema = z.object({
+  fullName: z.string().trim().min(2).max(80),
   risk: z.object({ level: z.enum(LEVELS), score: z.number().int().min(0).max(50), max: z.number().int().min(0).max(50) }),
   safeTime: z.enum(SAFE_TIMES),
   encrypted: z.custom(isEncryptedBox, 'encrypted payload required'),
@@ -162,23 +166,23 @@ const helpSchema = z.object({
 // Answers arrive already encrypted on her phone. The server stores ciphertext and the risk level only.
 r.post('/help', priv, async (req, res) => {
   const body = helpSchema.safeParse(req.body)
-  if (!body.success) return res.status(400).json({ error: 'Invalid request' })
-  const { risk, safeTime, encrypted } = body.data
+  if (!body.success) return res.status(400).json({ error: 'Full name is required' })
+  const { fullName, risk, safeTime, encrypted } = body.data
   const caseId = await transaction(async (tx) => {
-    const s = await tx.one('SELECT name FROM survivors WHERE id = ?', [req.survivor.id])
+    await tx.run('UPDATE survivors SET name = ? WHERE id = ?', [fullName, req.survivor.id])
     const existing = await openCaseFor(tx, req.survivor.id)
     const now = Date.now()
     let id
     if (existing) {
       id = existing.id
-      await tx.run(`UPDATE cases SET risk_level = CASE WHEN risk_level = 'critical' THEN 'critical' ELSE ? END,
+      await tx.run(`UPDATE cases SET display_name = ?, risk_level = CASE WHEN risk_level = 'critical' THEN 'critical' ELSE ? END,
                     risk_score = ?, risk_max = ?, safe_time = ?, encrypted = ?, updated_at = ? WHERE id = ?`,
-      [risk.level, risk.score, risk.max, safeTime, JSON.stringify(encrypted), now, id])
+      [fullName, risk.level, risk.score, risk.max, safeTime, JSON.stringify(encrypted), now, id])
       await event(tx, id, 'system', `Help request updated via APP (priority: ${risk.level})`)
     } else {
       id = randomId('M-')
       await tx.run(`INSERT INTO cases (id, survivor_id, display_name, channel, risk_level, risk_score, risk_max, safe_time, encrypted, status, created_at, updated_at)
-                    VALUES (?,?,?,?,?,?,?,?,?, 'new', ?, ?)`, [id, req.survivor.id, s.name, 'app', risk.level, risk.score, risk.max, safeTime, JSON.stringify(encrypted), now, now])
+                    VALUES (?,?,?,?,?,?,?,?,?, 'new', ?, ?)`, [id, req.survivor.id, fullName, 'app', risk.level, risk.score, risk.max, safeTime, JSON.stringify(encrypted), now, now])
       await event(tx, id, 'system', `Help request received via APP (priority: ${risk.level})`)
     }
     const [en, am] = WHEN[safeTime]
@@ -190,6 +194,64 @@ r.post('/help', priv, async (req, res) => {
   await audit('system', 'system', `Help request stored for case ${caseId} (encrypted)`)
   publish('cases', 'survivor')
   res.json({ ok: true })
+})
+
+// Her answer to a referral. Only referrals on HER OWN case exist for this route.
+const DECISIONS = {
+  consent: { from: ['proposed'], to: 'sent', kind: 'referral_consented', text: 'She agreed to the referral in her private area; sent' },
+  decline: { from: ['proposed'], to: 'consent_declined', kind: 'referral_declined_by_you', text: 'She did not agree to the proposed referral' },
+  withdraw: { from: ['sent', 'accepted'], to: 'withdrawn', kind: 'referral_withdrawn', text: 'She withdrew her consent; tell the provider' },
+}
+r.post('/referrals/:id', priv, async (req, res) => {
+  const decision = z.enum(Object.keys(DECISIONS)).safeParse(req.body?.decision)
+  if (!decision.success) return res.status(400).json({ error: 'Choose an answer' })
+  const d = DECISIONS[decision.data]
+  const result = await transaction(async (tx) => {
+    const ref = await tx.one(`SELECT r.*, c.status AS case_status, c.safe_time AS case_safe_time, s.verified FROM referrals r
+                              JOIN cases c ON c.id = r.case_id JOIN services s ON s.id = r.service_id
+                              WHERE r.id = ? AND c.survivor_id = ?`, [req.params.id, req.survivor.id])
+    if (!ref) return 404
+    if (!d.from.includes(ref.status) || (decision.data === 'consent' && (ref.case_status === 'independent' || !ref.verified))) return 409
+    const now = Date.now()
+    if (decision.data === 'consent') {
+      await tx.run(`UPDATE referrals SET status = ?, updated_at = ?, consent_at = ?, consent_channel = 'app', sent_at = ?, safe_time = ? WHERE id = ?`,
+        [d.to, now, now, now, ref.case_safe_time, ref.id])
+    } else {
+      await tx.run('UPDATE referrals SET status = ?, updated_at = ? WHERE id = ?', [d.to, now, ref.id])
+    }
+    await event(tx, ref.case_id, 'survivor', d.text)
+    // The provider can no longer see it, so a person must tell them: put it in the caseworker's queue.
+    if (decision.data === 'withdraw') await tx.run(`INSERT INTO survivor_requests (id, case_id, kind, created_at) VALUES (?,?,'withdrawal',?)`, [randomId('Q-'), ref.case_id, now])
+    await record(tx, ref.case_id, d.kind, ref.id)
+    return 204
+  })
+  if (result === 404) return res.status(404).json({ error: 'Not found' })
+  if (result === 409) return res.status(409).json({ error: 'This can no longer be changed. Ask your helper.' })
+  await audit('system', 'system', `Survivor ${decision.data} recorded for referral ${req.params.id}`)
+  publish('cases', 'referrals', 'survivor')
+  res.status(204).end()
+})
+
+// "Update me" / "I need help sooner": goes to the caseworker on her existing case. Never creates a case.
+r.post('/requests', priv, rateLimit({ windowMs: 10 * 60_000, limit: 20 }), async (req, res) => {
+  const kind = z.enum(['update', 'sooner']).safeParse(req.body?.kind)
+  if (!kind.success) return res.status(400).json({ error: 'Choose one' })
+  const found = await transaction(async (tx) => {
+    const c = await openCaseFor(tx, req.survivor.id)
+    if (!c) return false
+    const waiting = await tx.one(`SELECT id, kind FROM survivor_requests WHERE case_id = ? AND seen_at IS NULL AND kind != 'withdrawal'`, [c.id])
+    // One waiting request per case; "sooner" upgrades an earlier "update".
+    if (waiting && (waiting.kind === 'sooner' || kind.data === 'update')) return true
+    if (waiting) await tx.run(`UPDATE survivor_requests SET kind = 'sooner' WHERE id = ?`, [waiting.id])
+    else await tx.run('INSERT INTO survivor_requests (id, case_id, kind, created_at) VALUES (?,?,?,?)', [randomId('Q-'), c.id, kind.data, Date.now()])
+    const text = kind.data === 'sooner' ? 'She says she needs help sooner' : 'She asked for an update'
+    await event(tx, c.id, 'survivor', text)
+    await record(tx, c.id, kind.data === 'sooner' ? 'help_sooner' : 'update_requested')
+    return true
+  })
+  if (!found) return res.status(409).json({ error: 'There is no open request. Use "I need help" first.' })
+  publish('cases', 'survivor')
+  res.status(204).end()
 })
 
 r.post('/safety-plan-seen', priv, async (req, res) => {

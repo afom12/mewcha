@@ -8,7 +8,7 @@ Mewcha hides help inside ordinary life. On her phone it is **Qen (ቀን)**, a r
 - receive emergency and recovery grants in a private **assistance wallet**, or as a voucher code if she has no phone
 - follow a path to her own income
 
-Caseworkers, service providers, partner service points and programme leads each have their own secure portal, and a **Community Support Network** lets vetted volunteers support partner organisations without ever reaching survivor data.
+Caseworkers, service providers, partner service points and programme leads each have their own secure portal. Vetted **temporary emergency hosts** can offer a short, caseworker-arranged stay while a qualified provider is found.
 
 > Full-stack system running on **synthetic data only** (hackathon rule). Every person and organisation in the demo is fictional. Payments, USSD and SMS are **simulated**; no real money moves and no telecom gateway is connected.
 
@@ -25,8 +25,8 @@ Caseworkers, service providers, partner service points and programme leads each 
 | ![Voucher code at a partner service point](docs/screenshots/06-branch-cash-code.png) | ![Basic phone USSD](docs/screenshots/08-ussd.png) |
 | **No phone or account:** one-time voucher code at a partner service point (simulated) | **Basic phone:** simulated USSD menu, English and Amharic |
 
-| ![Recovery grants](docs/screenshots/11-recovery-grants.png) | ![Volunteer review](docs/screenshots/12-volunteers.png) |
-| **Assistance wallet and recovery grants:** she asks, a caseworker approves or rejects | **Community Support Network:** review → in-person verification → safeguarding → approval; matched to organisations, never to women |
+| ![Recovery grants](docs/screenshots/11-recovery-grants.png) | |
+| **Assistance wallet and recovery grants:** she asks, a caseworker approves or rejects | |
 
 <p align="center"><img src="docs/screenshots/09-mobile-amharic.png" width="760" alt="The Qen calendar cover, her ordinary private notes, and the private support area behind the secret PIN"></p>
 <p align="center"><em>What anyone sees (calendar, ordinary notes) and what only she can open.</em></p>
@@ -40,7 +40,7 @@ Caseworkers, service providers, partner service points and programme leads each 
 5. Open the case and work it: **Generate brief**, mark the call, approve an emergency grant to her assistance wallet, approve or reject her **recovery request**, assign a safe house, and send a **referral** with her consent.
 6. Switch the right panel to **Provider** (`osc`): accept, then complete. Then **Caseworker**: issue a **voucher code** for Bethlehem (no app account). Then **Service point** (`teller`): redeem it. Then **Impact** (`admin`).
 7. Switch the left panel to **Basic phone** and dial `*889#` with the keyboard. It is a calendar service: `1` today's date, `2` next holiday, `3` reminders. `3` → `5678` → `1` requests help; `9` on the first menu switches to Amharic.
-8. Open `/volunteer` to apply as a volunteer, then **Admin → Volunteers** to review, verify, record training and approve.
+8. Open `/volunteer` to apply as a temporary host, then **Admin → Host volunteers** to review, record verification and training, and approve. Then **Caseworker**: open a case and use **Temporary host**.
 
 Every screen works on a phone, a tablet, a half-width window and a full desktop.
 
@@ -121,12 +121,15 @@ npm test           # 58 API checks (with the server running)
   - only a minimal summary is shared, so she tells her story once
   - each referral is tracked from sent to accepted to completed
 - **Service provider portal:** providers see only referrals to their own service, and only what she agreed to share.
-- **Community Support Network** (`/volunteer`, Admin → Volunteers):
-  - volunteers apply with skills, languages, area, availability and experience, and must accept in-person verification, safeguarding training and confidentiality
-  - admin review in strict order: review → verified in person (note required) → training + agreement recorded → approved; reject and suspend need a reason; all audited
-  - volunteers are matched to **organisations' opportunities** (remote, or supervised group sessions at the organisation), never to women
-  - **no volunteer table links to survivors, cases, referrals or shelters**, and volunteers have no login; API checks prove it
-  - legal, medical, psychological care and shelters stay with qualified organisations
+- **Temporary emergency hosts** (`/volunteer`, Admin → Host volunteers, caseworker case view). A short bridge to an established shelter or qualified organisation; Mewcha does not operate shelters.
+  - status: `pending → under_review → verification_required → training_required → approved`, plus `rejected` and `suspended`; applying never approves anyone
+  - verification and training are **recorded administrative steps** in this prototype; no real checks or training take place
+  - no exact address is collected; there is no host login or public directory
+  - a caseworker records a placement with her agreement, a suitability note, a transition plan and a review date; nothing is matched automatically
+  - the case view shows the host’s name and phone only while that placement is open; admin screens never show which case a host is helping
+  - "moved to provider" needs a provider's own acceptance of a referral that includes safety; a recorded safe house does not count
+- **Shelter referrals:** demo shelter staff sign in at `/provider` as `acacia`, `olive` or `juniper` (same demo password) and see only their own referrals. Accepting means "willing to receive her", not that she arrived; only the caseworker records arrival ("Record arrival", or the temporary-host transition). For an existing database run `npm --prefix server run accounts:shelters` once.
+- **Referrals and her case view:** only the caseworker starts a referral or placement. A referral is shared only after her consent (recorded in a safe call, or given in her private area). Providers see only referrals sent to them and move them `sent → accepted → completed` (or `declined`). Her private area shows the real status and history, lets her withdraw consent, and lets her ask for an update or help sooner. It never shows host details or internal notes.
 - **Admin:**
   - anonymous impact numbers (channels, priority, time to first action, referral completion, emergency and recovery grants)
   - verified service directory with capacity
@@ -190,8 +193,10 @@ npm test           # 58 API checks (with the server running)
 | Public | `GET /api/public/fund` · `POST /fund/round-up` · `POST /fund/purchase` | Community round-up fund |
 | Survivor | `GET /api/s/device` · `POST /link` · `POST /login` · `POST /hold` · `POST /logout` | Device linking, 3-PIN login, hold-for-help |
 | Survivor | `GET/POST /api/s/notes` · `DELETE /notes/:id` | Her ordinary private notes (same for normal and danger PIN) |
-| Public | `GET /api/volunteer/options` · `POST /apply` | Volunteer application |
-| Admin | `GET /api/admin/volunteers` · `POST /:id/action` · `POST /opportunities` · `POST /opportunities/:id/assign` | Volunteer review and matching |
+| Public | `GET /api/volunteer/options` · `POST /apply` | Temporary host application |
+| Admin | `GET /api/admin/volunteers` · `POST /:id/action` | Host review and approval |
+| Survivor | `POST /api/s/referrals/:id` · `POST /api/s/requests` | Consent, decline, withdraw; ask for an update |
+| Caseworker | `GET /api/cw/hosts` · `POST /api/cw/cases/:id/placements` · `POST …/:pid` | Temporary host placements |
 | Survivor (secret PIN only) | `GET /private` · `POST /recovery` · `POST /help` · `POST /guide` · `POST /safety-plan-seen` · `POST /leave-private` | Hidden area. Any other session gets 404 |
 | Caseworker | `GET /api/cw/overview` · `GET /cases/:id` · `GET /key` · `GET /services` | Queue, case file (ciphertext), wrapped key, directory |
 | Caseworker | `POST /cases/:id/contacted` · `/grant` · `/recovery/:rid` · `/shelter` · `/pathway` · `/referrals` · `/ai-brief` · `POST /alerts/:id/ack` | Case actions |
@@ -203,7 +208,7 @@ npm test           # 58 API checks (with the server running)
 ## Quality
 
 - `npm run lint` passes clean (oxlint).
-- `npm test` runs **58 end-to-end API checks**: PIN modes, the identical duress response, ordinary notes, encryption-only storage, role permissions, consent, wallet and recovery grants, volunteer safeguards, voucher codes, English and Amharic USSD, AI guardrails and the impact page.
+- `npm test` runs **83 end-to-end API checks** and 25 referral and placement workflow checks: PIN modes, the identical duress response, ordinary notes, encryption-only storage, role permissions, consent, wallet and recovery grants, temporary-host safeguards, voucher codes, English and Amharic USSD, AI guardrails and the impact page.
 - **GitHub Actions** (`.github/workflows/ci.yml`) runs install, lint, build, API start and tests on every push.
 - Browser-tested across the full journey at 390 px (phone), 768 px (tablet), 960 px (half desktop) and 1600 px.
 
@@ -223,6 +228,6 @@ This is production architecture running with synthetic data. Real use would also
 - co-design with survivors and GBV service providers, including a review of all wording and the help-guide content
 - agreements with a licensed payment partner, a USSD aggregator and service providers, and regulatory review for vouchers without ID
 - written agreements before naming any organisation as a partner. Organisations we plan to approach: AWSAD (shelters, skills), EWLA (legal aid), UN Women and UNFPA (programme standards), the Ministry of Labour and Skills, and Women and Social Affairs bureaus. **None has agreed yet.**
-- the volunteer network on a separate domain from the survivor app, with partner-run ID and reference checks
+- the host application on a separate domain from the survivor app, with partner-run ID and reference checks
 - a professional security audit and penetration test, key management and backup, and caseworker training
 - data-protection impact assessment, data retention rules, and `DEMO_MODE=false`

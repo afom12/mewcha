@@ -7,6 +7,7 @@ export default defineConfig({
   server: {
     host: true,
     // In development the web app talks to the API server through this proxy (same origin, so cookies just work).
-    proxy: { '/api': { target: 'http://localhost:8787', changeOrigin: false } },
+    // API_URL overrides the target when port 8787 is taken, e.g. by another copy of the project.
+    proxy: { '/api': { target: process.env.API_URL ?? 'http://localhost:8787', changeOrigin: false } },
   },
 })
