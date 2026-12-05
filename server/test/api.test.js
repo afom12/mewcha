@@ -82,6 +82,39 @@ const key = (await cw.get('/api/cw/key')).data; assert.ok(key.wrapped.ct && !JSO
 const detail = (await cw.get(`/api/cw/cases/${selam.id}`)).data; assert.deepEqual(detail.encrypted, box); ok('case stores ciphertext only')
 const brief = (await cw.post(`/api/cw/cases/${selam.id}/ai-brief`, { answers: { threatToKill: true, choked: true, children: true }, note: 'He hurt my wrist' })).data
 assert.ok(brief.suggestedSteps[0].includes('Do not call')); ok(`AI brief respects the danger alert (${brief.engine})`)
+
+// Provider matching: documented needs only, registered providers only, unknowns stay unknown
+const needIds = (b) => b.supportNeeds.map((n) => n.need)
+assert.deepEqual(needIds(brief), ['medical', 'employment']); assert.ok(brief.supportNeeds[0].evidence.some((e) => /hurt|wrist/.test(e)) && brief.supportNeeds[1].evidence.some((e) => /recovery support for business/.test(e))); ok('support needs come only from documented answers, note and her own requests, with evidence')
+const refsBefore = (await osc.get('/api/provider/referrals')).data.referrals.length
+const allServices = (await cw.get('/api/cw/services')).data
+assert.ok(brief.matches.recommended.length > 0 && brief.matches.recommended.every((m) => allServices.some((s) => s.id === m.id && s.verified))); ok('matches are real, verified, registered providers')
+const m1 = (await cw.post(`/api/cw/cases/${selam.id}/ai-brief`, { answers: { leaveToday: true, children: true }, note: 'He hurt my wrist. I want to know about custody.' })).data
+assert.deepEqual(needIds(m1), ['accommodation', 'medical', 'legal', 'employment'])
+assert.ok(m1.matches.notAvailable.some((p) => p.id === 'sh-olive' && p.blocked.some((x) => /children/.test(x)))); ok('eligibility: a shelter that does not take children is not recommended')
+assert.ok(m1.matches.notAvailable.some((p) => p.id === 'svc-clinic' && p.blocked.some((x) => /Not accepting/.test(x)))); ok('availability: a provider not accepting referrals is not recommended')
+const legalMatch = m1.matches.recommended.find((p) => p.id === 'svc-legal'); assert.ok(legalMatch && legalMatch.accepting === null && legalMatch.unknown.some((x) => /availability not registered/.test(x))); ok('unknown availability is shown as unknown, never as confirmed')
+const juniper = m1.matches.recommended.find((p) => p.id === 'sh-juniper'); assert.ok(juniper && juniper.unknown.some((x) => /children/.test(x))); ok('unknown eligibility is flagged for the caseworker to confirm')
+const meron = ov.cases.find((c) => c.name === 'Meron K.')
+const m2 = (await cw.post(`/api/cw/cases/${meron.id}/ai-brief`, { answers: {}, note: 'My daughter needs help with school.' })).data
+assert.deepEqual(needIds(m2), ['education']); assert.equal(m2.matches.recommended.length, 0); assert.deepEqual(m2.matches.unmet.map((u) => u.need), ['education']); ok('no-match: unmet needs are reported, nothing invented')
+const m3 = (await cw.post(`/api/cw/cases/${meron.id}/ai-brief`, { answers: {}, note: 'I am scared and cannot sleep', area: 'Bole', language: 'Tigrinya' })).data
+assert.equal(m3.matches.recommended[0].id, 'svc-counsel'); assert.ok(m3.matches.recommended[0].reasons.some((x) => /Covers Bole/.test(x)) && m3.matches.recommended[0].reasons.some((x) => /Tigrinya/.test(x)))
+assert.ok(m3.matches.recommended.find((p) => p.id === 'svc-osc').unknown.some((x) => /Tigrinya not listed/.test(x))); ok('location and language rank providers from their registered facts only')
+assert.equal((await osc.get('/api/provider/referrals')).data.referrals.length, refsBefore); ok('matching never creates or sends a referral')
+// Providers keep their own details current; admin registers new organisations into the same directory
+assert.equal((await osc.patch('/api/provider/service', { accepting: false, coverage: ['Lideta'] })).status, 204)
+const m4 = (await cw.post(`/api/cw/cases/${selam.id}/ai-brief`, { answers: {}, note: 'He hurt my wrist' })).data
+assert.ok(m4.matches.notAvailable.some((p) => p.id === 'svc-osc')); ok('provider updates its availability through the existing portal')
+assert.equal((await osc.patch('/api/provider/service', { accepting: true, coverage: ['All Addis Ababa'] })).status, 204)
+assert.equal((await osc.patch('/api/provider/service', { offers: ['flying'] })).status, 400); ok('provider details are validated')
+// The provider page needs service.facts on every response, with unknown values as null (never invented)
+const factKeys = ['id', 'name', 'type', 'area', 'offers', 'coverage', 'eligibility', 'acceptsChildren', 'languages', 'accepting', 'capacity']
+const oscFacts = (await osc.get('/api/provider/referrals')).data.service.facts
+assert.ok(oscFacts && factKeys.every((k) => k in oscFacts) && oscFacts.offers.includes('medical') && oscFacts.accepting === true); ok('provider referrals response includes populated service facts')
+const legalFirst = new Client(); await legalFirst.post('/api/auth/login', { username: 'legal', password: 'Mewcha#2026' })
+const legalFacts = (await legalFirst.get('/api/provider/referrals')).data.service.facts
+assert.ok(legalFacts && factKeys.every((k) => k in legalFacts) && legalFacts.accepting === null && legalFacts.capacity === null); ok('unregistered values come back as null facts, not guessed')
 for (const a of ov.alerts.filter((x) => !x.acknowledged)) await cw.post(`/api/cw/alerts/${a.id}/ack`)
 assert.equal((await cw.post(`/api/cw/cases/${selam.id}/contacted`)).status, 204)
 r = await cw.post(`/api/cw/cases/${selam.id}/grant`, { amount: 3000, method: 'wallet' }); assert.equal(r.status, 200)
@@ -133,33 +166,78 @@ const imp = (await ad.get('/api/admin/impact')).data
 assert.ok(imp.totals.requests >= 6 && imp.referrals.total >= 3 && imp.cashCodes.collected === 1); ok('impact numbers are aggregated')
 assert.ok(!JSON.stringify(imp).includes('Selam')); ok('impact page contains no names')
 assert.equal((await ad.patch('/api/admin/services/svc-group', { verified: true })).status, 204); ok('admin verifies a service')
+r = await ad.post('/api/admin/services', { name: 'Test Women’s Centre', type: 'psychosocial', area: 'Yeka', details: { offers: ['counselling', 'education'], coverage: ['Yeka'], eligibility: 'Women 18+', acceptsChildren: true, languages: ['Amharic'], accepting: true } })
+assert.equal(r.status, 201)
+const reg = (await ad.get('/api/admin/services')).data.find((x) => x.id === r.data.id)
+assert.ok(reg && reg.verified === 0 && JSON.parse(reg.offers).includes('education') && reg.accepting === 1 && reg.eligibility === 'Women 18+'); ok('provider registration saves matching details, unverified until checked')
+const m5 = (await cw.post(`/api/cw/cases/${meron.id}/ai-brief`, { answers: {}, note: 'My daughter needs help with school.' })).data
+assert.equal(m5.matches.recommended.length, 0); ok('unverified organisations are never recommended')
+
 
 // Fund
 await anon.post('/api/public/fund/round-up', { on: true })
 assert.equal((await anon.post('/api/public/fund/purchase', { merchant: 'Coffee', price: 47 })).data.donation, 3); ok('round-up 47 → 50 donates 3 ETB')
 
-// Community Support Network (volunteers)
+// Temporary emergency host volunteers
 const vol = new Client()
-const application = { name: 'Test Volunteer', email: 'test.vol@example.org', phone: '0911999999', area: 'Bole', languages: ['am', 'om'],
-  categories: ['translator'], availability: 'weekend', experience: 'Translator for ten years in health programmes.', agreeVerification: true, agreeConfidentiality: true, agreeSafeguarding: true }
-assert.equal((await vol.post('/api/volunteer/apply', { ...application, agreeSafeguarding: false })).status, 400); ok('volunteer must accept safeguarding, confidentiality and verification')
-const ref = (await vol.post('/api/volunteer/apply', application)).data.reference; assert.match(ref, /^V-\d{4}$/); ok('volunteer application received')
-for (const path of ['/api/cw/cases', '/api/cw/overview', '/api/provider/referrals', '/api/admin/volunteers', '/api/s/private', '/api/admin/impact']) {
+const application = { name: 'Test Host', email: 'test.host@example.org', phone: '0911999999', area: 'Bole', generalArea: 'Near the test market',
+  accommodationType: 'private_room', privateSpace: true, capacity: 2, acceptsChildren: false, availability: 'immediate',
+  household: { adults: 2, children: 0, adultMen: false },
+  references: [{ name: 'Ref One', phone: '0900000201', relationship: 'Neighbour' }, { name: 'Ref Two', phone: '0900000202', relationship: 'Colleague' }],
+  agreeVerification: true, agreeAccommodationCheck: true, agreeTraining: true, agreeProcedures: true, agreeConfidentiality: true, agreeNoContact: true, agreeTemporary: true }
+assert.equal((await vol.post('/api/volunteer/apply', { ...application, agreeNoContact: false })).status, 400)
+assert.equal((await vol.post('/api/volunteer/apply', { ...application, agreeTemporary: false })).status, 400); ok('hosting commitments are mandatory')
+assert.equal((await vol.post('/api/volunteer/apply', { ...application, references: [application.references[0], application.references[0]] })).status, 400)
+assert.equal((await vol.post('/api/volunteer/apply', { ...application, generalArea: 'House 1234' })).status, 400); ok('two different references required; house numbers refused')
+const ref = (await vol.post('/api/volunteer/apply', { ...application, status: 'approved', host_status: 'approved' })).data.reference; assert.match(ref, /^V-\d{4}$/)
+const hostRow = async () => (await ad.get('/api/admin/volunteers')).data.volunteers.find((x) => x.id === ref)
+assert.equal((await hostRow()).status, 'pending'); ok('an application is pending, never approved by submitting')
+const hosts = async () => (await cw.get('/api/cw/hosts')).data
+assert.ok(!(await hosts()).some((h) => h.id === ref)); ok('caseworker cannot consider an unapproved host')
+for (const path of ['/api/cw/overview', '/api/cw/hosts', `/api/cw/cases/${meron.id}`, '/api/provider/referrals', '/api/admin/volunteers', '/api/s/private']) {
   assert.ok([401, 403, 404].includes((await vol.get(path)).status), path)
 }
-ok('a volunteer can reach no case, referral, survivor or admin data')
+ok('a volunteer can reach no case, host list, referral, survivor or admin data')
 const act = (action, note) => ad.post(`/api/admin/volunteers/${ref}/action`, { action, note })
-assert.equal((await act('approve')).status, 409); ok('approval is impossible before review, verification and training')
-assert.equal((await act('review')).status, 200)
-assert.equal((await act('verify')).status, 400); ok('verification needs a note saying who checked')
-assert.equal((await act('verify', 'ID and references checked in person (test)')).status, 200)
-assert.equal((await act('train')).status, 200)
-assert.equal((await act('approve')).status, 200); ok('review → verify → train → approve works in order')
-const roster = (await ad.get('/api/admin/volunteers')).data
-const flat = JSON.stringify(roster)
-assert.ok(!/Selam A\.|Tigist B\.|M-01\d\d|s-selam|Acacia|0900000001/i.test(flat)); ok('volunteer data holds no survivor, case or shelter information')
-assert.equal((await ad.post('/api/admin/volunteers/opportunities/O-02/assign', { volunteerId: 'V-2041' })).status, 409); ok('only approved volunteers can be assigned')
-assert.equal((await ad.post('/api/admin/volunteers/opportunities/O-02/assign', { volunteerId: ref })).status, 200); ok('approved volunteer assigned to an organisation’s opportunity')
+for (const c of [cw, osc, teller, vol]) assert.ok([401, 403].includes((await c.post(`/api/admin/volunteers/${ref}/action`, { action: 'start_review' })).status))
+ok('only the programme lead can change approval status')
+assert.equal((await act('approve', 'skip')).status, 409)
+assert.equal((await act('start_review')).status, 200)
+assert.equal((await act('request_verification')).status, 200)
+assert.equal((await act('record_verification')).status, 400)
+assert.equal((await act('record_verification', 'Demo record of verification (test)')).status, 200)
+assert.equal((await hostRow()).status, 'training_required')
+const place = { hostId: ref, survivorAgreed: true, people: 1, withChildren: false, suitabilityNote: 'Private room, same sub-city.', transitionPlan: 'Safe house once a bed is free.', reviewInDays: 2 }
+const base = `/api/cw/cases/${meron.id}/placements`
+assert.equal((await cw.post(base, place)).status, 400); ok('no placement before training is recorded and approval given')
+assert.equal((await act('approve', 'Demo record of training (test)')).status, 200); ok('review, verification, training and approval happen in order')
+const listed = (await hosts()).find((h) => h.id === ref)
+assert.ok(listed && listed.free && listed.capacity === 2 && !/Test Host|0911999999|test\.host|Ref One/.test(JSON.stringify(await hosts()))); ok('caseworker host list has no name, contact or references')
+for (const c of [ad, osc, teller, vol]) {
+  assert.ok([401, 403].includes((await c.get('/api/cw/hosts')).status))
+  assert.ok([401, 403].includes((await c.post(base, place)).status))
+}
+ok('only a caseworker can list hosts or record a placement')
+assert.equal((await cw.post(base, { ...place, survivorAgreed: false })).status, 400); ok('no placement without her agreement')
+assert.equal((await cw.post(base, { ...place, people: 3 })).status, 400)
+assert.equal((await cw.post(base, { ...place, withChildren: true })).status, 400); ok('capacity and children limits are enforced')
+const pid = (await cw.post(base, place)).data.id; assert.ok(pid)
+assert.equal((await cw.post(base, place)).status, 400); ok('placement recorded; no second open placement')
+const placement = async () => (await cw.get(`/api/cw/cases/${meron.id}`)).data.placements.find((p) => p.id === pid)
+assert.equal((await placement()).contact.phone, '0911999999')
+const move = (action, extra) => cw.post(`${base}/${pid}`, { action, note: 'Test step note', ...extra })
+assert.equal((await move('transition')).status, 400)
+assert.equal((await move('start')).status, 204)
+assert.equal((await move('review', { reviewInDays: 3 })).status, 204)
+assert.equal((await move('transition')).status, 400); ok('no transition before a provider has taken her on')
+assert.equal((await cw.post(`/api/cw/cases/${meron.id}/pathway`, { status: 'independent' })).status, 409); ok('case cannot close while she is with a temporary host')
+const flat = JSON.stringify((await ad.get('/api/admin/volunteers')).data)
+assert.ok(!flat.includes(meron.id) && !/Selam A\.|Tigist B\.|Meron K\.|s-selam/.test(flat)); ok('host admin data shows no case or survivor, even during a placement')
+assert.equal((await act('suspend', 'Test suspension')).status, 200)
+assert.ok((await placement()).hostSuspended && !(await hosts()).some((h) => h.id === ref)); ok('suspension flags the open placement and removes the host from the list')
+assert.equal((await cw.post(`/api/cw/cases/${meron.id}/shelter`, { serviceId: 'sh-acacia' })).status, 204)
+assert.equal((await move('transition')).status, 204)
+assert.equal((await placement()).contact, null); ok('transition recorded; host contact is no longer returned')
 
 await new Client().post('/api/demo/reset') // leave clean demo data behind
 console.log(`\nAll ${step} API checks passed.`)

@@ -1,4 +1,5 @@
 // Small shared UI pieces for the dashboard and presenter pages.
+import { Loader2, AlertTriangle } from 'lucide-react'
 import { LEVELS } from '../lib/risk'
 import { STATUS_LABEL } from '../lib/labels'
 
@@ -43,4 +44,25 @@ export function StatStrip({ items, cols = 4 }) {
       ))}
     </dl>
   )
+}
+
+// Shown while a live request has no data yet: a spinner only while really loading, otherwise the real error.
+// 401 means the staff session ended (it is lost when the API restarts), so say that plainly.
+export function LoadState({ live }) {
+  if (!live.error) return <Loader2 className="mx-auto animate-spin text-forest-700" aria-label="Loading" />
+  const expired = live.error.status === 401
+  return (
+    <div role="alert" className="mx-auto flex max-w-md flex-col items-center gap-3 rounded-xl border border-sand-200 bg-white p-6 text-center text-sm">
+      <AlertTriangle className="text-danger-600" size={22} />
+      <p className="font-semibold text-ink">{expired ? 'Your session has expired' : 'This page could not be loaded'}</p>
+      <p className="text-muted">{expired ? 'Please sign in again to continue.' : `${live.error.message}${live.error.status ? ` (error ${live.error.status})` : ''}`}</p>
+      <button onClick={expired ? () => window.location.reload() : live.reload} className="h-9 rounded-lg border border-sand-300 px-4 font-semibold hover:bg-sand-100">{expired ? 'Sign in again' : 'Try again'}</button>
+    </div>
+  )
+}
+
+// A refresh failed but earlier data is still on screen: say so instead of silently showing stale numbers.
+export function StaleNotice({ live }) {
+  if (!live.error || !live.data) return null
+  return <p role="alert" className="rounded-lg bg-danger-100 px-3 py-2 text-sm text-danger-700">{live.error.status === 401 ? 'Your session has expired. Sign in again to see current data.' : `Could not refresh: ${live.error.message}`}</p>
 }

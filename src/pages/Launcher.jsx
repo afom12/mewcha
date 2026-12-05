@@ -23,7 +23,7 @@ const GROUPS = [
     { to: '/fund', icon: HeartHandshake, title: 'Community fund', text: 'How emergency and recovery grants are funded: small community contributions.' },
   ] },
   { title: 'For the community', views: [
-    { to: '/volunteer', icon: Users, title: 'Volunteer network', text: 'Translators, trainers and mentors apply here. Review, in-person verification and safeguarding training before any match; never direct contact with women.' },
+    { to: '/volunteer', icon: Users, title: 'Temporary host volunteers', text: 'Offer a short, safe stay while a caseworker arranges a qualified provider. Verification and training before approval; no direct matching.' },
   ] },
 ]
 

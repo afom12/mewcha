@@ -9,6 +9,7 @@ import { sha256, isEncryptedBox } from '../security.js'
 import { raiseAlert, event, SAFE_TIMES, SERVICE_TYPE_LABEL } from '../ops.js'
 import { publish } from '../events.js'
 import { audit } from '../audit.js'
+import { NEED_CATEGORIES, providerFacts } from '../matching.js'
 
 export const authRouter = Router()
 const loginLimiter = rateLimit({ windowMs: 10 * 60_000, limit: 30, skipSuccessfulRequests: true })
@@ -41,7 +42,43 @@ providerRouter.get('/referrals', async (req, res) => {
                           created_at AS createdAt, updated_at AS updatedAt FROM referrals WHERE service_id = ? ORDER BY
                           CASE status WHEN 'sent' THEN 0 WHEN 'accepted' THEN 1 ELSE 2 END, created_at DESC`, [req.user.service_id])
   const service = await one('SELECT * FROM services WHERE id = ?', [req.user.service_id])
-  res.json({ service: { ...service, typeLabel: SERVICE_TYPE_LABEL[service.type] }, referrals: rows.map((r) => ({ ...r, needs: JSON.parse(r.needs) })) })
+  res.json({ service: { ...service, typeLabel: SERVICE_TYPE_LABEL[service.type], facts: providerFacts(service) }, referrals: rows.map((r) => ({ ...r, needs: JSON.parse(r.needs) })) })
+})
+
+// The organisation keeps its own matching details up to date. Missing values stay unknown, never assumed.
+const AREAS_OK = z.string().trim().min(2).max(40)
+export const serviceDetailsSchema = z.object({
+  description: z.string().trim().max(300).optional(),
+  offers: z.array(z.enum(NEED_CATEGORIES)).min(1).max(7).optional(),
+  coverage: z.array(AREAS_OK).max(15).nullable().optional(),
+  eligibility: z.string().trim().max(200).nullable().optional(),
+  acceptsChildren: z.boolean().nullable().optional(),
+  languages: z.array(z.string().trim().min(2).max(30)).max(8).nullable().optional(),
+  accepting: z.boolean().nullable().optional(),
+}).strict()
+export function serviceDetailsUpdate(d) {
+  const cols = []
+  const args = []
+  const set = (col, v) => { cols.push(`${col} = ?`); args.push(v) }
+  if (d.description !== undefined) set('description', d.description)
+  if (d.offers !== undefined) set('offers', JSON.stringify(d.offers))
+  if (d.coverage !== undefined) set('coverage', d.coverage && d.coverage.length ? JSON.stringify(d.coverage) : null)
+  if (d.eligibility !== undefined) set('eligibility', d.eligibility || null)
+  if (d.acceptsChildren !== undefined) set('accepts_children', d.acceptsChildren == null ? null : d.acceptsChildren ? 1 : 0)
+  if (d.languages !== undefined) set('languages', d.languages && d.languages.length ? d.languages.join(', ') : null)
+  if (d.accepting !== undefined) set('accepting', d.accepting == null ? null : d.accepting ? 1 : 0)
+  return { cols, args }
+}
+
+providerRouter.patch('/service', async (req, res) => {
+  const body = serviceDetailsSchema.safeParse(req.body)
+  if (!body.success) return res.status(400).json({ error: 'Check the service details' })
+  const { cols, args } = serviceDetailsUpdate(body.data)
+  if (!cols.length) return res.status(400).json({ error: 'Nothing to update' })
+  await run(`UPDATE services SET ${cols.join(', ')} WHERE id = ?`, [...args, req.user.service_id])
+  await audit(req.user.name, 'provider', `Updated service details (${Object.keys(body.data).join(', ')})`)
+  publish('services')
+  res.status(204).end()
 })
 
 providerRouter.post('/referrals/:id', async (req, res) => {
@@ -161,6 +198,27 @@ adminRouter.patch('/services/:id', async (req, res) => {
   await audit(req.user.name, 'admin', `Updated service ${req.params.id}`)
   publish('services')
   res.status(204).end()
+})
+
+// Register an organisation in the existing directory. New entries start unverified (existing verify step).
+adminRouter.post('/services', async (req, res) => {
+  const body = z.object({
+    name: z.string().trim().min(3).max(80), type: z.enum(['one_stop', 'legal', 'psychosocial', 'health', 'shelter', 'livelihood']),
+    area: z.string().trim().min(2).max(40), phone: z.string().trim().max(20).optional(), hours: z.string().trim().max(60).optional(),
+    details: serviceDetailsSchema.optional(),
+  }).strict().safeParse(req.body)
+  if (!body.success) return res.status(400).json({ error: 'Name, type and area are required' })
+  const d = body.data
+  if (await one('SELECT id FROM services WHERE lower(name) = lower(?)', [d.name])) return res.status(409).json({ error: 'An organisation with this name is already registered' })
+  const id = `svc-${d.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 24)}-${Date.now().toString(36).slice(-4)}`
+  await run('INSERT INTO services (id, type, name, area, phone, hours, verified) VALUES (?,?,?,?,?,?,0)', [id, d.type, d.name, d.area, d.phone || null, d.hours || null])
+  if (d.details) {
+    const { cols, args } = serviceDetailsUpdate(d.details)
+    if (cols.length) await run(`UPDATE services SET ${cols.join(', ')} WHERE id = ?`, [...args, id])
+  }
+  await audit(req.user.name, 'admin', `Registered organisation ${d.name} (unverified)`)
+  publish('services')
+  res.status(201).json({ id })
 })
 
 adminRouter.get('/audit', async (req, res) => res.json(await all('SELECT * FROM audit ORDER BY id DESC LIMIT 120')))

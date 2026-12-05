@@ -1,3 +1,4 @@
+import { supportNeeds as needsFor, matchProviders } from '../matching.js'
 import { Router } from 'express'
 import { z } from 'zod'
 import { all, one, transaction } from '../db.js'
@@ -7,9 +8,11 @@ import { event, message, touchFirstAction, SERVICE_TYPE_LABEL, SERVICE_TYPE_AM, 
 import { publish } from '../events.js'
 import { audit } from '../audit.js'
 import { caseBrief } from '../ai.js'
+import placements, { placementsFor } from './placements.js'
 
 const r = Router()
 r.use(requireRole('caseworker'))
+r.use(placements)
 
 const RANK = { critical: 4, high: 3, medium: 2, low: 1 }
 
@@ -58,6 +61,7 @@ r.get('/cases/:id', async (req, res) => {
     encrypted: c.encrypted ? JSON.parse(c.encrypted) : null, grant: c.grant_amount,
     payout: c.payout ? JSON.parse(c.payout) : null, cashCode: code, shelter, createdAt: c.created_at, hasAlert: !!openAlert,
     recovery: recovery.map((g) => ({ ...g, purposeLabel: RECOVERY_PURPOSES[g.purpose]?.[0] ?? g.purpose })),
+    placements: await placementsFor(c.id),
     events, referrals: referrals.map((x) => ({ ...x, needs: JSON.parse(x.needs), typeLabel: SERVICE_TYPE_LABEL[x.type] })),
   })
 })
@@ -169,6 +173,10 @@ r.post('/cases/:id/shelter', async (req, res) => {
 r.post('/cases/:id/pathway', async (req, res) => {
   const status = z.enum(['training', 'independent']).safeParse(req.body?.status)
   if (!status.success) return res.status(400).json({ error: 'Invalid step' })
+  // A case cannot be closed while she is still with a temporary host.
+  if (status.data === 'independent' && await one(`SELECT id FROM host_placements WHERE case_id = ? AND status IN ('planned','active')`, [req.params.id])) {
+    return res.status(409).json({ error: 'Record the transition or end the temporary host placement before closing the case.' })
+  }
   await transaction(async (tx) => {
     const c = await tx.one('SELECT survivor_id FROM cases WHERE id = ?', [req.params.id])
     await tx.run('UPDATE cases SET status = ?, updated_at = ? WHERE id = ?', [status.data, Date.now(), req.params.id])
@@ -275,6 +283,8 @@ r.post('/alerts/:id/ack', async (req, res) => {
 // AI brief. The caseworker's browser sends what it already decrypted; nothing is stored.
 const briefSchema = z.object({
   answers: z.record(z.boolean()).optional(), note: z.string().max(2000).optional(),
+  // Optional matching filters chosen by the caseworker. Not stored.
+  area: z.string().max(40).optional(), language: z.string().max(30).optional(),
 }).strict()
 
 r.post('/cases/:id/ai-brief', async (req, res) => {
@@ -284,12 +294,18 @@ r.post('/cases/:id/ai-brief', async (req, res) => {
   if (!c) return res.status(404).json({ error: 'Case not found' })
   const refs = await all('SELECT s.type FROM referrals r JOIN services s ON s.id = r.service_id WHERE r.case_id = ?', [c.id])
   const hasAlert = !!(await one('SELECT id FROM alerts WHERE case_id = ? AND acknowledged = 0', [c.id]))
+  const { area = '', language = '', ...caseInput } = body.data
   const brief = await caseBrief({
-    ...body.data, channel: c.channel, status: c.status, safeTime: c.safe_time, hasAlert,
+    ...caseInput, channel: c.channel, status: c.status, safeTime: c.safe_time, hasAlert,
     grant: c.grant_amount, shelter: c.shelter_service_id, referrals: refs,
   })
-  await audit(actor(req), 'caseworker', `Generated AI brief for ${c.id} (${brief.engine})`)
-  res.json(brief)
+  // Support needs and matching are deterministic: documented needs only, registered providers only.
+  const recovery = await all('SELECT purpose FROM grant_requests WHERE case_id = ?', [c.id])
+  const supportNeeds = needsFor({ answers: caseInput.answers, note: caseInput.note, recovery })
+  const services = await all('SELECT * FROM services')
+  const matches = matchProviders(supportNeeds, services, { children: caseInput.answers?.children === true, area, language })
+  await audit(actor(req), 'caseworker', `Generated AI brief for ${c.id} (${brief.engine}); ${matches.recommended.length} provider matches`)
+  res.json({ ...brief, supportNeeds, matches })
 })
 
 export default r

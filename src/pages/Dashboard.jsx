@@ -8,6 +8,9 @@ import { decryptBox, unwrapPrivateKey, saveSessionKey, loadSessionKey, clearSess
 import { QUESTIONS } from '../lib/risk'
 import { etb0, timeAgo, clock } from '../lib/i18n'
 import { RiskBadge, StatusPill, Card, StatStrip } from '../components/ui'
+import ProviderMatches from './ProviderMatches'
+import HostPlacement from './HostPlacement'
+import { NEED_TO_REFERRAL } from '../lib/matching'
 import { CHANNEL_LABEL } from '../lib/labels'
 
 const NAV = [
@@ -203,6 +206,8 @@ function CaseDetail({ id, privateKey, services }) {
   const { data: c } = useLive(`/cw/cases/${id}`, ['cases', 'referrals', 'alerts'])
   const dec = useDecrypted(c?.encrypted, privateKey)
   const [error, setError] = useState('')
+  // A provider chosen from the matches. It only pre-fills the referral form; consent is still required there.
+  const [proposal, setProposal] = useState(null)
   if (!c) return <Card className="grid place-items-center p-10"><Loader2 className="animate-spin text-forest-700" /></Card>
   const stage = PATH.findIndex((p) => p.id === c.status)
   const act = async (path, body) => {
@@ -263,7 +268,7 @@ function CaseDetail({ id, privateKey, services }) {
           {dec.status === 'error' && <p className="text-[13px] text-danger-700">Could not decrypt with this key.</p>}
         </div>
 
-        <AiBrief c={c} dec={dec} />
+        <AiBrief c={c} dec={dec} onPropose={(serviceId, matched) => setProposal({ serviceId, needs: [...new Set(matched.map((m) => NEED_TO_REFERRAL[m]))], at: Date.now() })} />
 
         {error && <p className="flex items-center gap-1.5 rounded-lg bg-danger-50 px-3 py-2 text-sm text-danger-700"><AlertTriangle size={15} /> {error}</p>}
 
@@ -274,9 +279,10 @@ function CaseDetail({ id, privateKey, services }) {
           <ActionBox title="Safe house" icon={BedDouble} done={!!c.shelter} doneText={c.shelter ? `“${c.shelter.name}”, ${c.shelter.area}` : ''}>
             <ShelterPicker shelters={shelters} onAssign={(serviceId) => act('shelter', { serviceId })} />
           </ActionBox>
+          <HostPlacement key={c.id} c={c} />
           <GrantBox c={c} onGrant={(body) => act('grant', body)} />
           <RecoveryBox c={c} onDecide={(rid, decision) => act(`recovery/${rid}`, { decision })} />
-          <Referrals c={c} services={services} dec={dec} onError={setError} />
+          <Referrals c={c} services={services} dec={dec} onError={setError} proposal={proposal} />
           <ActionBox wide title="Path to independence" icon={GraduationCap} done={c.status === 'independent'} doneText="Case closed safely">
             <div className="flex gap-2">
               <button disabled={c.status === 'training'} onClick={() => act('pathway', { status: 'training' })} className="flex-1 rounded-lg border border-forest-700 py-2 text-xs font-semibold text-forest-800 hover:bg-forest-100 disabled:opacity-40">MoLS skills training</button>
@@ -301,15 +307,18 @@ function CaseDetail({ id, privateKey, services }) {
   )
 }
 
-function AiBrief({ c, dec }) {
+function AiBrief({ c, dec, onPropose }) {
   const [brief, setBrief] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [filters, setFilters] = useState({ area: '', language: '' })
   const canRun = dec.status === 'ok' || dec.status === 'none'
-  async function run() {
+  async function run(f = filters) {
     setBusy(true); setError('')
     try {
       const body = dec.status === 'ok' ? { answers: dec.data.answers ?? {}, note: dec.data.note ?? '' } : {}
+      if (f.area) body.area = f.area
+      if (f.language) body.language = f.language
       setBrief(await api(`/cw/cases/${c.id}/ai-brief`, { method: 'POST', body }))
     } catch (e) { setError(e.message) } finally { setBusy(false) }
   }
@@ -317,7 +326,7 @@ function AiBrief({ c, dec }) {
     <div className="rounded-xl border border-forest-200 bg-gradient-to-b from-forest-100/50 to-white p-4">
       <div className="flex items-center justify-between gap-3">
         <p className="flex items-center gap-1.5 text-[13px] font-semibold text-forest-900"><Sparkles size={15} className="text-gold-500" /> AI case assistant</p>
-        <button disabled={!canRun || busy} onClick={run} className="flex items-center gap-1.5 rounded-lg bg-forest-800 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40">
+        <button disabled={!canRun || busy} onClick={() => run()} className="flex items-center gap-1.5 rounded-lg bg-forest-800 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40">
           {busy ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />} {brief ? 'Refresh brief' : 'Generate brief'}
         </button>
       </div>
@@ -338,6 +347,7 @@ function AiBrief({ c, dec }) {
             <p className="am mt-0.5 text-[14px]">{brief.callOpeningAm}</p>
           </div>
           <p className="text-[11px] text-muted">AI draft ({brief.engine === 'gemini' ? 'Gemini' : 'offline engine'}) · review before use · nothing is stored</p>
+          <ProviderMatches brief={brief} filters={filters} busy={busy} onFilters={(f) => { setFilters(f); run(f) }} onPropose={onPropose} />
         </div>
       )}
     </div>
@@ -449,7 +459,7 @@ const NEEDS = [
 const REF_STATUS = { sent: 'bg-sand-200 text-ink', accepted: 'bg-gold-100 text-gold-600', completed: 'bg-forest-700 text-white', declined: 'bg-danger-50 text-danger-700' }
 
 // Consent-based referral: she chooses which services, and only a minimal summary is shared.
-function Referrals({ c, services, dec, onError }) {
+function Referrals({ c, services, dec, onError, proposal }) {
   const options = services.filter((s) => s.verified && s.type !== 'shelter')
   const [open, setOpen] = useState(false)
   const [serviceId, setServiceId] = useState('')
@@ -460,6 +470,14 @@ function Referrals({ c, services, dec, onError }) {
   const [busy, setBusy] = useState(false)
   const [drafting, setDrafting] = useState(false)
   const svc = options.find((s) => s.id === serviceId)
+  // A provider proposed from the matches opens the SAME form, pre-filled. Nothing is sent until she agrees.
+  const [seen, setSeen] = useState(null)
+  const boxRef = useRef(null)
+  useEffect(() => { if (seen) boxRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }) }, [seen])
+  if (proposal && proposal.at !== seen) {
+    setSeen(proposal.at)
+    setOpen(true); setServiceId(proposal.serviceId); setNeeds(proposal.needs); setConsent(false)
+  }
 
   async function draft() {
     setDrafting(true)
@@ -478,7 +496,7 @@ function Referrals({ c, services, dec, onError }) {
   }
 
   return (
-    <div className="min-w-0 rounded-xl border border-sand-200 p-3.5 sm:col-span-2">
+    <div ref={boxRef} className="min-w-0 rounded-xl border border-sand-200 p-3.5 sm:col-span-2" data-testid="referrals">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="flex items-center gap-1.5 text-[13px] font-semibold"><Send size={14} /> Referrals <span className="font-normal text-muted">· she tells her story once</span></p>
         {!open && <button onClick={() => setOpen(true)} className="rounded-lg border border-forest-700 px-3 py-1.5 text-xs font-semibold text-forest-800 hover:bg-forest-100">+ New referral</button>}
@@ -495,6 +513,9 @@ function Referrals({ c, services, dec, onError }) {
       )}
       {open && (
         <div className="slide-in mt-3 space-y-3 rounded-lg bg-sand-50 p-3">
+          {proposal && seen === proposal.at && serviceId === proposal.serviceId && (
+            <p className="text-xs text-forest-800">Proposed from the matches. Explain it to her in the safe call; send only if she agrees.</p>
+          )}
           <select value={serviceId} onChange={(e) => setServiceId(e.target.value)} className="w-full rounded-lg border border-sand-300 bg-white px-2 py-2 text-sm" aria-label="Service">
             <option value="">Choose a verified service…</option>
             {options.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.area}</option>)}

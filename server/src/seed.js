@@ -41,28 +41,43 @@ export async function seed({ force = false } = {}) {
     ['sh-juniper', 'shelter', 'Juniper', 'Yeka', null, '24 hours', 5, 1, 'Amharic', 'Safe house for women and children. Address shared by phone only.'],
     ['svc-group', 'psychosocial', 'Community Support Group (demo)', 'Akaki', '0111 000 606', 'Saturdays 10:00', null, 0, 'Amharic', 'Peer support group. Not yet verified by the network.'],
   ]
-  for (const s of services) add('INSERT INTO services VALUES (?,?,?,?,?,?,?,?,?,?)', s)
-
-  // Community Support Network: fictional volunteers and opportunities. Organisations are demo names, not partners.
-  const vols = [
-    ['V-2041', 'Liya M.', 'liya.m@example.org', '0911000201', 'Bole', ['am', 'om', 'en'], ['translator'], 'weekend', 'Professional translator, Amharic and Afaan Oromoo, 6 years. Has translated health leaflets.', 'applied', 2 * H],
-    ['V-2038', 'Rahel T.', 'rahel.t@example.org', '0911000202', 'Kirkos', ['am', 'en'], ['digital_literacy', 'job_readiness'], 'weekday_evening', 'IT trainer at a community college. Teaches phone banking and online job applications.', 'under_review', D],
-    ['V-2032', 'Selamawit K.', 'selamawit.k@example.org', '0911000203', 'Arada', ['am', 'ti', 'en'], ['career_mentor'], 'flexible', 'HR manager, 10 years. Mentors women returning to work.', 'verified', 3 * D],
-    ['V-2027', 'Meseret A.', 'meseret.a@example.org', '0911000204', 'Lideta', ['am'], ['skills_trainer'], 'weekday_day', 'Runs a tailoring workshop and trains apprentices.', 'approved', 9 * D],
-  ]
-  for (const [id, name, email, phone, area, langs, cats, avail, exp, status, ago] of vols) {
-    const trained = ['approved'].includes(status) ? now - ago + D : null
-    const verified = ['verified', 'approved'].includes(status)
-    add(`INSERT INTO volunteers (id, name, email, phone, area, languages, categories, availability, experience, motivation, status, consent_version,
-         verified_by, verification_note, trained_at, decided_by, decision_note, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    [id, name, email, phone, area, JSON.stringify(langs), JSON.stringify(cats), avail, exp, '', status, 'v1-2026-12',
-      verified ? 'Programme lead' : null, verified ? 'ID and two references checked in person by the partner organisation (demo).' : null,
-      trained, status === 'approved' ? 'Programme lead' : null, null, now - ago, now - ago / 2])
+  // Matching details as each (fictional) organisation registered them. Missing values stay NULL = unknown.
+  const matching = {
+    'svc-osc': [['medical', 'counselling', 'legal'], ['All Addis Ababa'], 'Women and girls who experienced violence. No ID needed.', 1, 1],
+    'svc-legal': [['legal'], ['Arada', 'Lideta', 'Kirkos', 'Addis Ketema'], 'Free for women who cannot pay a lawyer.', 1, null],
+    'svc-counsel': [['counselling'], ['Bole', 'Yeka', 'Kirkos'], 'Women 18+. Group and individual sessions.', null, 1],
+    'svc-clinic': [['medical'], ['Kolfe Keranio', 'Lideta'], null, 1, 0],
+    'svc-skills': [['vocational_training', 'employment'], ['All Addis Ababa'], 'Women 18–45. Intake every Monday.', 1, 1],
+    'sh-acacia': [['accommodation'], ['All Addis Ababa'], 'Women, with children under 15.', 1, null],
+    'sh-olive': [['accommodation'], ['All Addis Ababa'], 'Women only. Children cannot stay here.', 0, null],
+    'sh-juniper': [['accommodation'], ['All Addis Ababa'], null, null, null],
   }
-  add('INSERT INTO opportunities VALUES (?,?,?,?,?,?,?,?,?,?)', ['O-01', 'Skills Training Programme (demo)', 'Tailoring basics, group class', 'skills_trainer', 'Lideta', 'Tuesdays 9:00–12:00', 2, 'supervised_group', 'open', now - 5 * D])
-  add('INSERT INTO opportunities VALUES (?,?,?,?,?,?,?,?,?,?)', ['O-02', 'Mewcha content team', 'Review safety-plan translation (Afaan Oromoo)', 'translator', 'Outside Addis Ababa', 'Remote, 4 hours', 2, 'no_contact', 'open', now - 2 * D])
-  add('INSERT INTO opportunities VALUES (?,?,?,?,?,?,?,?,?,?)', ['O-03', 'Women’s Counselling Centre (demo)', 'Phone and job-search skills workshop', 'digital_literacy', 'Bole', 'Saturdays 10:00–12:00', 1, 'supervised_group', 'open', now - D])
-  add('INSERT INTO volunteer_assignments VALUES (?,?,?,?,?,?)', ['A-01', 'O-01', 'V-2027', 'active', 'Programme lead', now - 4 * D])
+  for (const s of services) {
+    const [offers, coverage, eligibility, kids, accepting] = matching[s[0]] ?? [null, null, null, null, null]
+    add(`INSERT INTO services (id, type, name, area, phone, hours, capacity, verified, languages, description, offers, coverage, eligibility, accepts_children, accepting)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [...s, offers && JSON.stringify(offers), coverage && JSON.stringify(coverage), eligibility, kids, accepting])
+  }
+
+  // Temporary emergency host volunteers: fictional people. Verification and training are recorded demo steps only.
+  const hosts = [
+    ['V-2041', 'Liya M.', 'Bole', 'Near Bole Medhanialem', 'private_room', 2, 1, 'immediate', false, 'pending', 2 * H],
+    ['V-2038', 'Rahel T.', 'Kirkos', 'Kazanchis area', 'shared_room', 1, 0, 'by_arrangement', true, 'under_review', D],
+    ['V-2032', 'Selamawit K.', 'Arada', 'Piassa area', 'separate_unit', 3, 1, 'within_24h', false, 'training_required', 3 * D],
+    ['V-2027', 'Meseret A.', 'Lideta', 'Near Lideta church', 'private_room', 3, 1, 'immediate', false, 'approved', 9 * D],
+  ]
+  hosts.forEach(([id, name, area, generalArea, type, capacity, kids, avail, adultMen, status, ago], i) => {
+    const verified = ['training_required', 'approved'].includes(status)
+    const approved = status === 'approved'
+    add(`INSERT INTO volunteers (id, name, email, phone, area, languages, categories, availability, experience, motivation, status, consent_version,
+         verified_by, verification_note, trained_at, decided_by, decision_note, created_at, updated_at,
+         host_status, general_area, accommodation_type, private_space, capacity, accepts_children, household, safeguarding_note, host_references)
+         VALUES (?,?,?,?,?, '[]', '["temporary_host"]', ?, '', '', 'applied', 'host-v1-2026-12', ?,?,?,?,?,?,?, ?,?,?,?,?,?,?, '', ?)`,
+    [id, name, `host${i + 1}@example.org`, `091100020${i + 1}`, area, avail,
+      verified ? 'Programme lead' : null, verified ? 'Demo record: no real identity or accommodation check was carried out.' : null,
+      approved ? now - D : null, approved ? 'Programme lead' : null, approved ? 'Demo record: no real training took place.' : null, now - ago, now - ago / 2,
+      status, generalArea, type, type === 'shared_room' ? 0 : 1, capacity, kids, JSON.stringify({ adults: 2, children: 1, adultMen }),
+      JSON.stringify([{ name: 'Demo Reference A', phone: '0900000101', relationship: 'Neighbour' }, { name: 'Demo Reference B', phone: '0900000102', relationship: 'Colleague' }])])
+  })
 
   const users = [
     ['u-hana', 'caseworker', 'Hana T.', 'hana', null, null],

@@ -3,6 +3,8 @@ import { LogOut, ShieldCheck, Clock, Users, Loader2, EyeOff } from 'lucide-react
 import { api, useLive } from '../lib/api'
 import { timeAgo } from '../lib/i18n'
 import { Card, StatStrip } from '../components/ui'
+import ServiceDetailsForm from '../components/ServiceDetailsForm'
+import { detailsFromFacts, detailsToBody } from '../lib/matching'
 
 const NEED = { health: 'Health', psychosocial: 'Counselling', legal: 'Legal', safety: 'Safety', livelihood: 'Livelihood', children: 'Children' }
 const URGENCY = { high: ['Urgent', 'bg-danger-600 text-white'], medium: ['This week', 'bg-gold-100 text-gold-600'], low: ['When possible', 'bg-forest-100 text-forest-700'] }
@@ -11,7 +13,7 @@ const STATUS = { sent: ['New', 'bg-clay-600 text-white'], accepted: ['Accepted',
 // One-Stop Centres, legal aid, clinics and counsellors see ONLY referrals sent to them,
 // and ONLY the summary the survivor agreed to share. They report back so nothing gets lost.
 export default function ProviderPage({ me, logout }) {
-  const { data } = useLive('/provider/referrals', ['referrals'])
+  const { data } = useLive('/provider/referrals', ['referrals', 'services'])
   if (!data) return <div className="grid h-full place-items-center paper"><Loader2 className="animate-spin text-forest-700" /></div>
   const { service, referrals } = data
   const counts = referrals.reduce((m, r) => ({ ...m, [r.status]: (m[r.status] ?? 0) + 1 }), {})
@@ -28,6 +30,9 @@ export default function ProviderPage({ me, logout }) {
       </header>
 
       <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-8">
+        {service.facts
+          ? <ServiceDetails facts={service.facts} isShelter={service.type === 'shelter'} />
+          : <p role="alert" className="rounded-xl bg-danger-100 px-4 py-3 text-sm text-danger-700">Service details were not returned by the server, so they can't be shown or edited. Referrals below are unaffected. Reload the page; if it persists, the API may be out of date.</p>}
         <StatStrip items={[['New', counts.sent ?? 0], ['Accepted', counts.accepted ?? 0], ['Completed', counts.completed ?? 0], ['Declined', counts.declined ?? 0]].map(([label, value]) => ({ label, value }))} />
         <p className="flex items-start gap-2 rounded-xl bg-forest-100/70 px-4 py-3 text-sm text-forest-800">
           <EyeOff size={16} className="mt-0.5 shrink-0" /> You only see what she agreed to share with your service. Her answers, the abuser's details and her location stay with her caseworker.
@@ -75,6 +80,35 @@ function ReferralCard({ r }) {
           <button disabled={busy} onClick={() => update('declined')} className="rounded-lg px-3 py-2 text-sm text-muted hover:text-danger-700">Decline</button>
         </div>
       )}
+    </Card>
+  )
+}
+
+// The organisation keeps its own matching details current. Caseworkers see "not stated" as unknown.
+function ServiceDetails({ facts, isShelter }) {
+  const [open, setOpen] = useState(false)
+  const [value, setValue] = useState(() => detailsFromFacts(facts))
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState('')
+  const avail = facts.accepting === true ? ['Accepting referrals', 'text-forest-700'] : facts.accepting === false ? ['Not accepting referrals', 'text-danger-700'] : ['Availability not stated', 'text-gold-600']
+  async function save() {
+    setBusy(true); setMsg('')
+    const body = detailsToBody(value)
+    if (isShelter) delete body.accepting
+    try { await api('/provider/service', { method: 'PATCH', body }); setMsg('Saved. Caseworkers see the update now.'); setOpen(false) }
+    catch (e) { setMsg(e.message) } finally { setBusy(false) }
+  }
+  return (
+    <Card className="p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="font-semibold" data-testid="service-details">Your service details</p>
+          <p className="text-xs text-muted">Used to match women to your service. <span className={`font-semibold ${avail[1]}`}>{avail[0]}</span></p>
+        </div>
+        <button onClick={() => { setValue(detailsFromFacts(facts)); setOpen((x) => !x) }} className="h-9 rounded-lg border border-sand-300 px-3 text-sm font-semibold hover:bg-sand-100">{open ? 'Close' : 'Update services and availability'}</button>
+      </div>
+      {open && <div className="mt-4 border-t border-sand-200 pt-4"><ServiceDetailsForm value={value} onChange={setValue} onSubmit={save} busy={busy} submitLabel="Save details" hideAvailability={isShelter} /></div>}
+      {msg && <p role="status" className="mt-2 text-sm text-forest-700">{msg}</p>}
     </Card>
   )
 }
