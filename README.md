@@ -127,7 +127,9 @@ npm test           # 58 API checks (with the server running)
   - no exact address is collected; there is no host login or public directory
   - a caseworker records a placement with her agreement, a suitability note, a transition plan and a review date; nothing is matched automatically
   - the case view shows the host’s name and phone only while that placement is open; admin screens never show which case a host is helping
-  - "moved to provider" needs a safe house on the case, or an accepted referral that includes safety
+  - "moved to provider" needs a provider's own acceptance of a referral that includes safety; a recorded safe house does not count
+- **Shelter referrals:** demo shelter staff sign in at `/provider` as `acacia`, `olive` or `juniper` (same demo password) and see only their own referrals. Accepting means "willing to receive her", not that she arrived; only the caseworker records arrival ("Record arrival", or the temporary-host transition). For an existing database run `npm --prefix server run accounts:shelters` once.
+- **Referrals and her case view:** only the caseworker starts a referral or placement. A referral is shared only after her consent (recorded in a safe call, or given in her private area). Providers see only referrals sent to them and move them `sent → accepted → completed` (or `declined`). Her private area shows the real status and history, lets her withdraw consent, and lets her ask for an update or help sooner. It never shows host details or internal notes.
 - **Admin:**
   - anonymous impact numbers (channels, priority, time to first action, referral completion, emergency and recovery grants)
   - verified service directory with capacity
@@ -193,6 +195,7 @@ npm test           # 58 API checks (with the server running)
 | Survivor | `GET/POST /api/s/notes` · `DELETE /notes/:id` | Her ordinary private notes (same for normal and danger PIN) |
 | Public | `GET /api/volunteer/options` · `POST /apply` | Temporary host application |
 | Admin | `GET /api/admin/volunteers` · `POST /:id/action` | Host review and approval |
+| Survivor | `POST /api/s/referrals/:id` · `POST /api/s/requests` | Consent, decline, withdraw; ask for an update |
 | Caseworker | `GET /api/cw/hosts` · `POST /api/cw/cases/:id/placements` · `POST …/:pid` | Temporary host placements |
 | Survivor (secret PIN only) | `GET /private` · `POST /recovery` · `POST /help` · `POST /guide` · `POST /safety-plan-seen` · `POST /leave-private` | Hidden area. Any other session gets 404 |
 | Caseworker | `GET /api/cw/overview` · `GET /cases/:id` · `GET /key` · `GET /services` | Queue, case file (ciphertext), wrapped key, directory |
@@ -205,7 +208,7 @@ npm test           # 58 API checks (with the server running)
 ## Quality
 
 - `npm run lint` passes clean (oxlint).
-- `npm test` runs **82 end-to-end API checks**: PIN modes, the identical duress response, ordinary notes, encryption-only storage, role permissions, consent, wallet and recovery grants, temporary-host safeguards, voucher codes, English and Amharic USSD, AI guardrails and the impact page.
+- `npm test` runs **83 end-to-end API checks** and 25 referral and placement workflow checks: PIN modes, the identical duress response, ordinary notes, encryption-only storage, role permissions, consent, wallet and recovery grants, temporary-host safeguards, voucher codes, English and Amharic USSD, AI guardrails and the impact page.
 - **GitHub Actions** (`.github/workflows/ci.yml`) runs install, lint, build, API start and tests on every push.
 - Browser-tested across the full journey at 390 px (phone), 768 px (tablet), 960 px (half desktop) and 1600 px.
 

@@ -7,6 +7,7 @@
     "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "node --watch src/index.js",
     "start": "node src/index.js",
+    "accounts:shelters": "node src/add-shelter-accounts.js",
     "seed": "node src/seed.js"
   },
   "keywords": [],

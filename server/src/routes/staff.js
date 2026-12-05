@@ -10,6 +10,7 @@ import { raiseAlert, event, SAFE_TIMES, SERVICE_TYPE_LABEL } from '../ops.js'
 import { publish } from '../events.js'
 import { audit } from '../audit.js'
 import { NEED_CATEGORIES, providerFacts } from '../matching.js'
+import { record, SHARED } from '../progress.js'
 
 export const authRouter = Router()
 const loginLimiter = rateLimit({ windowMs: 10 * 60_000, limit: 30, skipSuccessfulRequests: true })
@@ -39,7 +40,7 @@ providerRouter.use(requireRole('provider'))
 // Providers see ONLY referrals sent to their own service, and only what she consented to share.
 providerRouter.get('/referrals', async (req, res) => {
   const rows = await all(`SELECT id, alias, needs, urgency, safe_time AS safeTime, summary, status, outcome_note AS outcomeNote,
-                          created_at AS createdAt, updated_at AS updatedAt FROM referrals WHERE service_id = ? ORDER BY
+                          created_at AS createdAt, updated_at AS updatedAt FROM referrals WHERE service_id = ? AND status IN ${SHARED} ORDER BY
                           CASE status WHEN 'sent' THEN 0 WHEN 'accepted' THEN 1 ELSE 2 END, created_at DESC`, [req.user.service_id])
   const service = await one('SELECT * FROM services WHERE id = ?', [req.user.service_id])
   res.json({ service: { ...service, typeLabel: SERVICE_TYPE_LABEL[service.type], facts: providerFacts(service) }, referrals: rows.map((r) => ({ ...r, needs: JSON.parse(r.needs) })) })
@@ -81,21 +82,34 @@ providerRouter.patch('/service', async (req, res) => {
   res.status(204).end()
 })
 
+// A provider can only answer a referral that was sent to its own service, one step at a time.
+const FROM = { accepted: ['sent'], declined: ['sent', 'accepted'], completed: ['accepted'] }
+
 providerRouter.post('/referrals/:id', async (req, res) => {
-  const body = z.object({ status: z.enum(['accepted', 'completed', 'declined']), note: z.string().max(300).optional() }).safeParse(req.body)
+  const body = z.object({ status: z.enum(['accepted', 'completed', 'declined']), note: z.string().trim().max(300).optional() }).safeParse(req.body)
   if (!body.success) return res.status(400).json({ error: 'Invalid update' })
-  const ok = await transaction(async (tx) => {
-    const ref = await tx.one('SELECT * FROM referrals WHERE id = ? AND service_id = ?', [req.params.id, req.user.service_id])
-    if (!ref) return false
-    await tx.run('UPDATE referrals SET status = ?, outcome_note = COALESCE(?, outcome_note), updated_at = ? WHERE id = ?',
-      [body.data.status, body.data.note ?? null, Date.now(), ref.id])
-    const s = await tx.one('SELECT name FROM services WHERE id = ?', [ref.service_id])
-    await event(tx, ref.case_id, req.user.name, `${s.name}: referral ${body.data.status}${body.data.note ? ` (“${body.data.note}”)` : ''}`)
-    return true
+  const { status, note } = body.data
+  if (status === 'completed' && !note) return res.status(400).json({ error: 'Add a short note confirming the service was received' })
+  const result = await transaction(async (tx) => {
+    const ref = await tx.one(`SELECT * FROM referrals WHERE id = ? AND service_id = ? AND status IN ${SHARED}`, [req.params.id, req.user.service_id])
+    if (!ref) return 404
+    if (!FROM[status].includes(ref.status)) return 409
+    const s = await tx.one('SELECT name, type FROM services WHERE id = ?', [ref.service_id])
+    // Accepting means "willing to receive her". Only the caseworker records that she arrived.
+    if (status === 'completed' && s.type === 'shelter') return 403
+    const now = Date.now()
+    const stamp = status === 'accepted' ? ', accepted_at = ?' : status === 'completed' ? ', completed_at = ?' : ''
+    await tx.run(`UPDATE referrals SET status = ?, outcome_note = COALESCE(?, outcome_note), updated_at = ?${stamp} WHERE id = ?`,
+      [status, note || null, now, ...(stamp ? [now] : []), ref.id])
+    await event(tx, ref.case_id, req.user.name, `${s.name}: referral ${status}${note ? ` (“${note}”)` : ''}`)
+    await record(tx, ref.case_id, `referral_${status}`, ref.id)
+    return 204
   })
-  if (!ok) return res.status(404).json({ error: 'Referral not found' })
-  await audit(req.user.name, 'provider', `Referral ${req.params.id} → ${body.data.status}`)
-  publish('referrals', 'cases')
+  if (result === 404) return res.status(404).json({ error: 'Referral not found' })
+  if (result === 403) return res.status(403).json({ error: 'Her arrival is recorded by the caseworker, not by the shelter' })
+  if (result === 409) return res.status(409).json({ error: 'This referral cannot move to that step' })
+  await audit(req.user.name, 'provider', `Referral ${req.params.id} → ${status}`)
+  publish('referrals', 'cases', 'survivor')
   res.status(204).end()
 })
 
@@ -148,6 +162,7 @@ branchRouter.post('/cash/redeem', cashLimiter, async (req, res) => {
     if (!c) return null
     await tx.run(`UPDATE cash_codes SET status = 'paid', paid_at = ?, branch = ?, teller = ? WHERE id = ?`, [Date.now(), branch, req.user.name, c.id])
     await event(tx, c.case_id, req.user.name, `Cash collected at ${branch} (${c.amount.toLocaleString()} ETB)`)
+    await record(tx, c.case_id, 'voucher_collected')
     return c
   })
   if (!paid) return res.status(409).json({ error: 'This code cannot be paid out.' })
@@ -162,7 +177,7 @@ adminRouter.use(requireRole('admin'))
 
 adminRouter.get('/impact', async (req, res) => {
   const cases = await all('SELECT channel, risk_level, status, created_at, first_action_at, grant_amount, payout FROM cases')
-  const refs = await all('SELECT r.status, s.type FROM referrals r JOIN services s ON s.id = r.service_id')
+  const refs = await all(`SELECT r.status, s.type FROM referrals r JOIN services s ON s.id = r.service_id WHERE r.status IN ${SHARED}`)
   const codes = await all('SELECT status, amount FROM cash_codes')
   const fund = await one('SELECT * FROM fund WHERE id = 1')
   const recovery = await all('SELECT status, amount FROM grant_requests')

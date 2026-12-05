@@ -236,6 +236,10 @@ assert.ok(!flat.includes(meron.id) && !/Selam A\.|Tigist B\.|Meron K\.|s-selam/.
 assert.equal((await act('suspend', 'Test suspension')).status, 200)
 assert.ok((await placement()).hostSuspended && !(await hosts()).some((h) => h.id === ref)); ok('suspension flags the open placement and removes the host from the list')
 assert.equal((await cw.post(`/api/cw/cases/${meron.id}/shelter`, { serviceId: 'sh-acacia' })).status, 204)
+assert.equal((await move('transition')).status, 400); ok('a caseworker-recorded safe house is not proof a provider accepted her')
+const next = (await cw.post(`/api/cw/cases/${meron.id}/referrals`, { serviceId: 'svc-osc', needs: ['safety'], urgency: 'high', summary: 'Adult woman needing a safe next placement.', consent: true })).data.id
+assert.equal((await move('transition')).status, 400)
+assert.equal((await osc.post(`/api/provider/referrals/${next}`, { status: 'accepted' })).status, 204)
 assert.equal((await move('transition')).status, 204)
 assert.equal((await placement()).contact, null); ok('transition recorded; host contact is no longer returned')
 

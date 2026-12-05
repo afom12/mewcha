@@ -109,6 +109,8 @@ function Placement({ caseId, p }) {
         </>
       )}
       <p className="text-xs text-muted">Plan: {p.transitionPlan}</p>
+      {p.status === 'active' && <p className="text-xs">{p.nextConfirmed ? 'A provider has accepted the next placement.' : 'Next placement not confirmed: a provider must accept a referral that includes safety.'}</p>}
+      {p.status === 'ended' && !p.nextConfirmed && <p role="alert" className="text-xs font-semibold text-danger-700">Ended with no confirmed next placement. Follow up with her.</p>}
       {p.lastNote && <p className="text-xs text-muted">Latest: {p.lastNote}</p>}
       {p.contact && (
         <div className="mt-2 flex flex-wrap items-center gap-2">

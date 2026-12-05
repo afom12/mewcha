@@ -31,7 +31,7 @@ export default function Dashboard({ me, logout }) {
   }
   const [privateKey, setPrivateKey] = useState(loadSessionKey)
   const [today] = useState(() => new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))
-  const overview = useLive('/cw/overview', ['cases', 'alerts', 'fund'])
+  const overview = useLive('/cw/overview', ['cases', 'alerts', 'fund', 'survivor'])
   const services = useLive('/cw/services', ['services'])
   const data = overview.data
   const openAlerts = data?.alerts.filter((a) => !a.acknowledged) ?? []
@@ -93,6 +93,12 @@ export default function Dashboard({ me, logout }) {
 
         <div ref={scrollRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-3 py-4 sm:px-5 lg:space-y-5 lg:px-7 lg:py-5">
           {!privateKey && <KeyUnlock onUnlocked={setPrivateKey} />}
+          {(data.requests ?? []).map((q) => (
+            <div key={q.id} role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gold-500 bg-gold-100 px-4 py-3 text-sm">
+              <p><b>{REQUEST_LABEL[q.kind]}</b> · Case {q.caseId} ({q.name}) <span className="text-muted">· {timeAgo(q.createdAt)}</span></p>
+              <button onClick={() => api(`/cw/requests/${q.id}/seen`, { method: 'POST' })} className="rounded-lg bg-white px-3 py-1.5 text-xs font-semibold">Mark as seen</button>
+            </div>
+          ))}
           {openAlerts.map((a) => (
             <div key={a.id} className="alert-pulse flex flex-wrap items-center gap-x-4 gap-y-2 rounded-2xl bg-danger-600 px-4 py-3.5 text-white sm:px-5 sm:py-4">
               <Siren size={26} className="hidden shrink-0 sm:block" />
@@ -202,6 +208,8 @@ function useDecrypted(box, privateKey) {
   return result.ct === ct ? result : { status: 'loading' }
 }
 
+const REQUEST_LABEL = { sooner: 'She says she needs help sooner', update: 'She asked for an update', withdrawal: 'She withdrew a referral: tell the provider' }
+
 function CaseDetail({ id, privateKey, services }) {
   const { data: c } = useLive(`/cw/cases/${id}`, ['cases', 'referrals', 'alerts'])
   const dec = useDecrypted(c?.encrypted, privateKey)
@@ -271,6 +279,11 @@ function CaseDetail({ id, privateKey, services }) {
         <AiBrief c={c} dec={dec} onPropose={(serviceId, matched) => setProposal({ serviceId, needs: [...new Set(matched.map((m) => NEED_TO_REFERRAL[m]))], at: Date.now() })} />
 
         {error && <p className="flex items-center gap-1.5 rounded-lg bg-danger-50 px-3 py-2 text-sm text-danger-700"><AlertTriangle size={15} /> {error}</p>}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sand-200 px-3.5 py-2.5 text-[13px]">
+          <span>{c.infoRequested ? 'Waiting for information from her. She sees this in her private area.' : 'Need something from her before you can continue?'}</span>
+          <button onClick={() => act('info', { state: c.infoRequested ? 'received' : 'requested' })} className="rounded-lg border border-sand-300 px-3 py-1.5 text-xs font-semibold hover:bg-sand-100">{c.infoRequested ? 'Information received' : 'Mark information needed'}</button>
+        </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <ActionBox title="Safe call" icon={Phone} done={c.contacted} doneText="Call completed">
@@ -456,11 +469,12 @@ const NEEDS = [
   { id: 'health', label: 'Health' }, { id: 'psychosocial', label: 'Counselling' }, { id: 'legal', label: 'Legal' },
   { id: 'safety', label: 'Safety' }, { id: 'livelihood', label: 'Livelihood' }, { id: 'children', label: 'Children' },
 ]
-const REF_STATUS = { sent: 'bg-sand-200 text-ink', accepted: 'bg-gold-100 text-gold-600', completed: 'bg-forest-700 text-white', declined: 'bg-danger-50 text-danger-700' }
+const REF_STATUS = { sent: 'bg-sand-200 text-ink', accepted: 'bg-gold-100 text-gold-600', completed: 'bg-forest-700 text-white', declined: 'bg-danger-50 text-danger-700', proposed: 'bg-gold-100 text-gold-600', consent_declined: 'bg-sand-200 text-muted', withdrawn: 'bg-danger-50 text-danger-700', cancelled: 'bg-sand-200 text-muted' }
+const REF_LABEL = { proposed: 'Awaiting her consent', consent_declined: 'She did not agree', withdrawn: 'Withdrawn by her' }
 
 // Consent-based referral: she chooses which services, and only a minimal summary is shared.
 function Referrals({ c, services, dec, onError, proposal }) {
-  const options = services.filter((s) => s.verified && s.type !== 'shelter')
+  const options = services.filter((s) => s.verified)
   const [open, setOpen] = useState(false)
   const [serviceId, setServiceId] = useState('')
   const [needs, setNeeds] = useState([])
@@ -487,10 +501,10 @@ function Referrals({ c, services, dec, onError, proposal }) {
       setSummary(b.referralSummary)
     } catch (e) { onError(e.message) } finally { setDrafting(false) }
   }
-  async function send() {
+  async function send(askInApp = false) {
     setBusy(true)
     try {
-      await api(`/cw/cases/${c.id}/referrals`, { method: 'POST', body: { serviceId, needs, urgency, summary, consent } })
+      await api(`/cw/cases/${c.id}/referrals`, { method: 'POST', body: { serviceId, needs, urgency, summary, consent: !askInApp, askInApp } })
       setOpen(false); setServiceId(''); setNeeds([]); setSummary(''); setConsent(false)
     } catch (e) { onError(e.message) } finally { setBusy(false) }
   }
@@ -506,7 +520,11 @@ function Referrals({ c, services, dec, onError, proposal }) {
           {c.referrals.map((r) => (
             <li key={r.id} className="flex items-center gap-3 rounded-lg bg-sand-50 px-3 py-2 text-[13px]">
               <span className="flex-1"><b>{r.serviceName}</b> <span className="text-muted">· {r.typeLabel}</span>{r.outcomeNote && <span className="block text-xs text-muted">“{r.outcomeNote}”</span>}</span>
-              <span className={`rounded-md px-2 py-0.5 text-[11px] font-bold capitalize ${REF_STATUS[r.status]}`}>{r.status}</span>
+              <span className={`rounded-md px-2 py-0.5 text-[11px] font-bold capitalize ${REF_STATUS[r.status]}`}>{REF_LABEL[r.status] ?? r.status}</span>
+              {r.status === 'accepted' && r.type === 'shelter' && !c.placements.some((p) => p.contact) && (
+                <button onClick={() => api(`/cw/cases/${c.id}/referrals/${r.id}/arrived`, { method: 'POST' }).catch((e) => onError(e.message))} className="rounded-lg border border-forest-700 px-2 py-1 text-xs font-semibold text-forest-800">Record arrival</button>
+              )}
+              {r.status === 'proposed' && <button onClick={() => api(`/cw/cases/${c.id}/referrals/${r.id}/cancel`, { method: 'POST' }).catch((e) => onError(e.message))} className="text-xs font-semibold text-muted hover:text-danger-700">Cancel</button>}
             </li>
           ))}
         </ul>
@@ -516,9 +534,9 @@ function Referrals({ c, services, dec, onError, proposal }) {
           {proposal && seen === proposal.at && serviceId === proposal.serviceId && (
             <p className="text-xs text-forest-800">Proposed from the matches. Explain it to her in the safe call; send only if she agrees.</p>
           )}
-          <select value={serviceId} onChange={(e) => setServiceId(e.target.value)} className="w-full rounded-lg border border-sand-300 bg-white px-2 py-2 text-sm" aria-label="Service">
+          <select value={serviceId} onChange={(e) => { setServiceId(e.target.value); setConsent(false); if (options.find((s) => s.id === e.target.value)?.type === 'shelter') setNeeds((x) => (x.includes('safety') ? x : [...x, 'safety'])) }} className="w-full rounded-lg border border-sand-300 bg-white px-2 py-2 text-sm" aria-label="Service">
             <option value="">Choose a verified service…</option>
-            {options.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.area}</option>)}
+            {options.map((s) => <option key={s.id} value={s.id}>{s.name} · {s.area}{s.type === 'shelter' ? ` · shelter, ${s.capacity ?? '?'} free` : ''}</option>)}
           </select>
           <div className="flex flex-wrap gap-1.5">
             {NEEDS.map((n) => (
@@ -543,7 +561,10 @@ function Referrals({ c, services, dec, onError, proposal }) {
           </label>
           <div className="flex justify-end gap-2">
             <button onClick={() => setOpen(false)} className="rounded-lg px-3 py-2 text-sm text-muted">Cancel</button>
-            <button disabled={!serviceId || !needs.length || summary.length < 10 || !consent || busy} onClick={send}
+            {c.isCustomer && !consent && (
+              <button disabled={!serviceId || !needs.length || summary.length < 10 || busy} onClick={() => send(true)} className="rounded-lg border border-forest-800 px-3 py-2 text-sm font-semibold text-forest-800 disabled:opacity-40">Ask her in the app first</button>
+            )}
+            <button disabled={!serviceId || !needs.length || summary.length < 10 || !consent || busy} onClick={() => send()}
               className="flex items-center gap-1.5 rounded-lg bg-forest-800 px-4 py-2 text-sm font-semibold text-white disabled:bg-sand-300">
               {busy && <Loader2 size={14} className="animate-spin" />} Send referral
             </button>

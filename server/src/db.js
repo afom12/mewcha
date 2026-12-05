@@ -93,7 +93,18 @@ CREATE TABLE IF NOT EXISTS referrals (
   id TEXT PRIMARY KEY, case_id TEXT NOT NULL, service_id TEXT NOT NULL, alias TEXT NOT NULL,
   needs TEXT NOT NULL, urgency TEXT NOT NULL, safe_time TEXT, summary TEXT NOT NULL,
   consent_at INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'sent', outcome_note TEXT,
-  created_by TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+  created_by TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+  -- status: proposed (not shared) -> sent -> accepted -> completed, or declined / consent_declined / withdrawn / cancelled.
+  consent_channel TEXT, sent_at INTEGER, accepted_at INTEGER, completed_at INTEGER
+);
+-- Survivor-safe progress: codes and timestamps only, never free text.
+CREATE TABLE IF NOT EXISTS case_progress (
+  id INTEGER PRIMARY KEY AUTOINCREMENT, case_id TEXT NOT NULL, ts INTEGER NOT NULL, kind TEXT NOT NULL, ref_id TEXT
+);
+-- "Please update me" / "I need help sooner" from her private area, on her existing case.
+CREATE TABLE IF NOT EXISTS survivor_requests (
+  id TEXT PRIMARY KEY, case_id TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('update','sooner','withdrawal')),
+  created_at INTEGER NOT NULL, seen_at INTEGER, seen_by TEXT
 );
 CREATE TABLE IF NOT EXISTS cash_codes (
   id TEXT PRIMARY KEY, code_hash TEXT UNIQUE NOT NULL, case_id TEXT NOT NULL, amount REAL NOT NULL,
@@ -147,11 +158,12 @@ CREATE INDEX IF NOT EXISTS idx_referrals_case ON referrals(case_id);
 `
 
 // Children before parents, so foreign keys are never violated.
-const TABLES = ['host_placements', 'volunteer_assignments', 'opportunities', 'volunteers', 'devices', 'notes', 'messages', 'wallet_entries', 'grant_requests', 'case_events', 'alerts', 'referrals', 'cash_codes', 'cases',
+const TABLES = ['case_progress', 'survivor_requests', 'host_placements', 'volunteer_assignments', 'opportunities', 'volunteers', 'devices', 'notes', 'messages', 'wallet_entries', 'grant_requests', 'case_events', 'alerts', 'referrals', 'cash_codes', 'cases',
   'survivors', 'users', 'services', 'org_keys', 'fund', 'donations', 'customers', 'audit']
 
 // Columns added after SCHEMA_VERSION 5. Added in place, so existing data is kept (no version bump, no rebuild).
 const ADDED_COLUMNS = {
+  referrals: { consent_channel: 'TEXT', sent_at: 'INTEGER', accepted_at: 'INTEGER', completed_at: 'INTEGER' },
   volunteers: { host_status: 'TEXT', general_area: 'TEXT', accommodation_type: 'TEXT', private_space: 'INTEGER', capacity: 'INTEGER',
     accepts_children: 'INTEGER', household: 'TEXT', safeguarding_note: 'TEXT', host_references: 'TEXT' },
 }

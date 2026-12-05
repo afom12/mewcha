@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ChevronDown, ChevronUp, Send, BedDouble, Info, Columns3 } from 'lucide-react'
+import { ChevronDown, ChevronUp, Send, Info, Columns3 } from 'lucide-react'
 import { NEED_LABEL, AREAS, LANGUAGES, tri } from '../lib/matching'
 
 // Shown under the AI brief. Needs and matches are computed by rules from documented facts and the
@@ -69,13 +69,9 @@ export default function ProviderMatches({ brief, filters, onFilters, onPropose, 
                       <button onClick={() => setOpenId(open ? null : p.id)} className="flex h-8 items-center gap-1 rounded-md border border-sand-300 px-2.5 text-xs font-semibold">
                         {open ? <ChevronUp size={13} /> : <ChevronDown size={13} />} Details
                       </button>
-                      {p.type === 'shelter' ? (
-                        <span className="flex items-center gap-1 text-xs text-muted"><BedDouble size={13} /> Assign it in the Safe house box (address never stored)</span>
-                      ) : (
-                        <button onClick={() => onPropose(p.id, p.matching)} className="flex h-8 items-center gap-1 rounded-md bg-forest-700 px-2.5 text-xs font-semibold text-white hover:bg-forest-800">
-                          <Send size={13} /> Propose referral
-                        </button>
-                      )}
+                      <button onClick={() => onPropose(p.id, p.matching)} className="flex h-8 items-center gap-1 rounded-md bg-forest-700 px-2.5 text-xs font-semibold text-white hover:bg-forest-800">
+                        <Send size={13} /> Propose referral
+                      </button>
                     </div>
                   </li>
                 )

@@ -11,6 +11,13 @@ export const DEMO = {
   pins: { normal: '1234', secret: '5678', duress: '4321' },
 }
 
+// Fictional shelter staff: [user id, name, username, organisation].
+export const SHELTER_USERS = [
+  ['u-acacia', 'Acacia shelter staff', 'acacia', 'sh-acacia'],
+  ['u-olive', 'Olive shelter staff', 'olive', 'sh-olive'],
+  ['u-juniper', 'Juniper shelter staff', 'juniper', 'sh-juniper'],
+]
+
 const H = 3600_000
 const D = 24 * H
 
@@ -85,6 +92,7 @@ export async function seed({ force = false } = {}) {
     ['u-legal', 'provider', 'Ato Dawit (Legal Aid)', 'legal', 'svc-legal', null],
     ['u-teller', 'teller', 'Service point staff 04', 'teller', null, 'Piassa service point'],
     ['u-admin', 'admin', 'Programme lead', 'admin', null, null],
+    ...SHELTER_USERS.map(([id, name, username, serviceId]) => [id, 'provider', name, username, serviceId, null]),
   ]
   for (const [id, role, name, username, serviceId, branch] of users) {
     add('INSERT INTO users VALUES (?,?,?,?,?,?,?,?)', [id, role, name, username, pw, serviceId, branch, now])
@@ -117,9 +125,9 @@ export async function seed({ force = false } = {}) {
       o.grant ?? null, o.grant ? JSON.stringify({ method: 'cash', ts: t + 2 * H }) : null, o.shelter ?? null, t, t, o.status === 'new' ? null : t + 40 * 60_000])
     add('INSERT INTO case_events (case_id, ts, actor, text) VALUES (?,?,?,?)', [o.id, t, 'system', `Request received via ${o.channel.toUpperCase()}`])
   }
-  add(`INSERT INTO referrals VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, ['R-0101', 'M-0137', 'svc-osc', 'Tigist B.', JSON.stringify(['health']), 'high', 'evening',
+  add(`INSERT INTO referrals (id, case_id, service_id, alias, needs, urgency, safe_time, summary, consent_at, status, outcome_note, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, ['R-0101', 'M-0137', 'svc-osc', 'Tigist B.', JSON.stringify(['health']), 'high', 'evening',
     'Adult woman with two children, now at a safe house. Needs a medical check for a wrist injury. Prefers a female doctor.', now - D, 'completed', 'Seen and treated. Follow-up in 2 weeks.', 'u-hana', now - D, now - 6 * H])
-  add(`INSERT INTO referrals VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, ['R-0102', 'M-0131', 'svc-legal', 'Hiwot D.', JSON.stringify(['legal']), 'medium', 'morning',
+  add(`INSERT INTO referrals (id, case_id, service_id, alias, needs, urgency, safe_time, summary, consent_at, status, outcome_note, created_by, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, ['R-0102', 'M-0131', 'svc-legal', 'Hiwot D.', JSON.stringify(['legal']), 'medium', 'morning',
     'Adult woman asking about divorce and child custody options. Safe to call mornings.', now - 3 * D, 'accepted', null, 'u-hana', now - 3 * D, now - 2 * D])
 
   add('INSERT INTO fund VALUES (1, ?, ?, ?)', [125_400, 41, 3120])

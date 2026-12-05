@@ -38,21 +38,22 @@ export default function ProviderPage({ me, logout }) {
           <EyeOff size={16} className="mt-0.5 shrink-0" /> You only see what she agreed to share with your service. Her answers, the abuser's details and her location stay with her caseworker.
         </p>
         {referrals.length === 0 && <Card className="p-8 text-center text-sm text-muted">No referrals yet.</Card>}
-        {referrals.map((r) => <ReferralCard key={r.id} r={r} />)}
+        {referrals.map((r) => <ReferralCard key={r.id} r={r} isShelter={service.type === 'shelter'} />)}
       </div>
     </div>
   )
 }
 
-function ReferralCard({ r }) {
+function ReferralCard({ r, isShelter }) {
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
   const update = async (status) => {
-    setBusy(true)
-    try { await api(`/provider/referrals/${r.id}`, { method: 'POST', body: { status, ...(note ? { note } : {}) } }); setNote('') } finally { setBusy(false) }
+    setBusy(true); setError('')
+    try { await api(`/provider/referrals/${r.id}`, { method: 'POST', body: { status, ...(note ? { note } : {}) } }); setNote('') } catch (e) { setError(e.message) } finally { setBusy(false) }
   }
   const [uLabel, uTone] = URGENCY[r.urgency]
-  const [sLabel, sTone] = STATUS[r.status]
+  const [sLabel, sTone] = isShelter && r.status === 'completed' ? ['Arrived', STATUS.completed[1]] : STATUS[r.status]
   const open = r.status === 'sent' || r.status === 'accepted'
   return (
     <Card className={`p-4 sm:p-5 ${r.status === 'sent' ? 'ring-2 ring-clay-500/40' : ''}`}>
@@ -71,13 +72,15 @@ function ReferralCard({ r }) {
       <p className="mt-3 rounded-xl bg-sand-50 p-3 text-[14px] leading-relaxed">{r.summary}</p>
       <p className="mt-2 flex items-center gap-1.5 text-xs text-forest-700"><ShieldCheck size={13} /> Shared with her consent</p>
       {r.outcomeNote && <p className="mt-2 text-sm text-muted">Outcome: “{r.outcomeNote}”</p>}
+      {isShelter && open && <p className="mt-2 text-xs text-muted">Accepting means you are willing to receive her. It does not record that she has arrived: the caseworker does that.</p>}
       {open && (
         <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-sand-200 pt-4">
-          <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="Short outcome note for the caseworker (optional)"
+          <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder={r.status === 'accepted' && !isShelter ? 'Confirm what she received (required to complete)' : 'Your response to the caseworker (optional)'}
             className="w-full rounded-lg border border-sand-300 px-3 py-2 text-sm outline-none focus:border-forest-600 sm:w-auto sm:min-w-[240px] sm:flex-1" />
           {r.status === 'sent' && <button disabled={busy} onClick={() => update('accepted')} className="rounded-lg bg-gold-500 px-4 py-2 text-sm font-semibold text-forest-950">Accept</button>}
-          <button disabled={busy} onClick={() => update('completed')} className="flex items-center gap-1.5 rounded-lg bg-forest-800 px-4 py-2 text-sm font-semibold text-white"><Users size={14} /> Mark completed</button>
+          {r.status === 'accepted' && !isShelter && <button disabled={busy || !note.trim()} onClick={() => update('completed')} className="flex disabled:opacity-40 items-center gap-1.5 rounded-lg bg-forest-800 px-4 py-2 text-sm font-semibold text-white"><Users size={14} /> Mark completed</button>}
           <button disabled={busy} onClick={() => update('declined')} className="rounded-lg px-3 py-2 text-sm text-muted hover:text-danger-700">Decline</button>
+          {error && <p role="alert" className="w-full text-sm text-danger-700">{error}</p>}
         </div>
       )}
     </Card>

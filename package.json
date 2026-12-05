@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "start": "npm --prefix server start",
     "setup": "npm install && npm --prefix server install",
-    "test": "node server/test/matching-lib.test.js && node server/test/host-form.test.js && node server/test/api.test.js"
+    "test": "node server/test/matching-lib.test.js && node server/test/host-form.test.js && node server/test/workflow.test.js && node server/test/api.test.js"
   },
   "dependencies": {
     "@fontsource-variable/plus-jakarta-sans": "^5.3.0",

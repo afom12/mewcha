@@ -9,6 +9,7 @@ import { publish } from '../events.js'
 import { audit } from '../audit.js'
 import { caseBrief } from '../ai.js'
 import placements, { placementsFor } from './placements.js'
+import { record, recordArrival, SHARED } from '../progress.js'
 
 const r = Router()
 r.use(requireRole('caseworker'))
@@ -32,8 +33,10 @@ r.get('/overview', async (req, res) => {
   const pending = await all(`SELECT case_id FROM grant_requests WHERE status = 'pending'`)
   const pendingSet = new Set(pending.map((p) => p.case_id))
   for (const c of cases) c.recoveryPending = pendingSet.has(c.id)
+  const requests = await all(`SELECT q.id, q.case_id AS caseId, q.kind, q.created_at AS createdAt, c.display_name AS name FROM survivor_requests q
+                              JOIN cases c ON c.id = q.case_id WHERE q.seen_at IS NULL ORDER BY (q.kind = 'sooner') DESC, q.created_at`)
   res.json({
-    cases, alerts,
+    cases, alerts, requests,
     stats: {
       recoveryPending: pending.length,
       newRequests: cases.filter((c) => c.status === 'new').length,
@@ -62,6 +65,7 @@ r.get('/cases/:id', async (req, res) => {
     payout: c.payout ? JSON.parse(c.payout) : null, cashCode: code, shelter, createdAt: c.created_at, hasAlert: !!openAlert,
     recovery: recovery.map((g) => ({ ...g, purposeLabel: RECOVERY_PURPOSES[g.purpose]?.[0] ?? g.purpose })),
     placements: await placementsFor(c.id),
+    infoRequested: (await one(`SELECT kind FROM case_progress WHERE case_id = ? AND kind IN ('info_requested','info_received') ORDER BY id DESC LIMIT 1`, [c.id]))?.kind === 'info_requested',
     events, referrals: referrals.map((x) => ({ ...x, needs: JSON.parse(x.needs), typeLabel: SERVICE_TYPE_LABEL[x.type] })),
   })
 })
@@ -74,6 +78,7 @@ const actor = (req) => req.user.name
 
 r.post('/cases/:id/contacted', async (req, res) => {
   await transaction(async (tx) => {
+    if (await tx.one('SELECT id FROM cases WHERE id = ? AND contacted = 0', [req.params.id])) await record(tx, req.params.id, 'contacted')
     await tx.run(`UPDATE cases SET contacted = 1, status = CASE WHEN status = 'new' THEN 'contacted' ELSE status END WHERE id = ?`, [req.params.id])
     await touchFirstAction(tx, req.params.id)
     await event(tx, req.params.id, actor(req), 'Safe call completed')
@@ -135,6 +140,7 @@ r.post('/cases/:id/grant', async (req, res) => {
       await tx.run(`UPDATE cases SET grant_amount = ?, payout = ?, status = CASE WHEN status IN ('new','contacted') THEN 'supported' ELSE status END WHERE id = ?`,
         [amount, JSON.stringify(payout), c.id])
       await touchFirstAction(tx, c.id)
+      await record(tx, c.id, 'emergency_approved')
       return payout
     })
     await audit(actor(req), 'caseworker', `Approved ${amount} ETB grant (${method}) for ${req.params.id}`)
@@ -158,6 +164,7 @@ r.post('/cases/:id/shelter', async (req, res) => {
       await tx.run(`UPDATE cases SET shelter_service_id = ?, status = 'sheltered' WHERE id = ?`, [sh.id, req.params.id])
       await touchFirstAction(tx, req.params.id)
       await event(tx, req.params.id, actor(req), `Safe house "${sh.name}" (${sh.area}) assigned`)
+      await record(tx, req.params.id, 'safe_place_recorded')
       await message(tx, c.survivor_id,
         `A safe place is ready (code: ${sh.name}). Your helper will tell you the address by phone. It is never shown in the app.`,
         `አስተማማኝ ማረፊያ ተዘጋጅቷል (ኮድ፦ ${sh.name})። ረዳትሽ አድራሻውን በስልክ ይነግርሻል፤ በመተግበሪያው ላይ በጭራሽ አይታይም።`)
@@ -182,6 +189,9 @@ r.post('/cases/:id/pathway', async (req, res) => {
     await tx.run('UPDATE cases SET status = ?, updated_at = ? WHERE id = ?', [status.data, Date.now(), req.params.id])
     const text = status.data === 'training' ? 'Enrolled in skills training (Ministry of Labor and Skills)' : 'Independent: job or business secured, case closed safely'
     await event(tx, req.params.id, actor(req), text)
+    await record(tx, req.params.id, status.data === 'training' ? 'training' : 'closed')
+    // A closed case leaves nothing waiting for her consent.
+    if (status.data === 'independent') await tx.run(`UPDATE referrals SET status = 'cancelled', updated_at = ? WHERE case_id = ? AND status = 'proposed'`, [Date.now(), req.params.id])
     if (status.data === 'training') {
       await message(tx, c.survivor_id, 'Next step: you are enrolled in a skills training programme. Your helper will share the details.',
         'ቀጣይ ደረጃ፦ በክህሎት ስልጠና ፕሮግራም ተመዝግበሻል። ረዳትሽ ዝርዝሩን ያካፍልሻል።')
@@ -199,39 +209,112 @@ const referralSchema = z.object({
   needs: z.array(z.enum(['health', 'psychosocial', 'legal', 'safety', 'livelihood', 'children'])).min(1).max(6),
   urgency: z.enum(['high', 'medium', 'low']),
   summary: z.string().min(10).max(400),
-  consent: z.literal(true),
-})
+  // Either she already agreed in the safe call (consent), or she is asked in her private area (askInApp).
+  consent: z.boolean(),
+  askInApp: z.boolean().optional(),
+}).refine((b) => b.consent !== !!b.askInApp)
 
 // Consent-based referral (National GBV Case Management Guideline principles):
-// only the minimum she agreed to share is sent; she tells her story once.
+// only the minimum she agreed to share is sent; she tells her story once. Until she agrees,
+// a proposal stays with the caseworker and her: no provider can see it.
 r.post('/cases/:id/referrals', async (req, res) => {
   const body = referralSchema.safeParse(req.body)
   if (!body.success) return res.status(400).json({ error: 'Her consent, at least one need and a short summary are required' })
+  const propose = !body.data.consent
   try {
     const id = await transaction(async (tx) => {
       const c = await tx.one('SELECT * FROM cases WHERE id = ?', [req.params.id])
-      const s = await tx.one(`SELECT * FROM services WHERE id = ? AND verified = 1 AND type != 'shelter'`, [body.data.serviceId])
+      const s = await tx.one('SELECT * FROM services WHERE id = ? AND verified = 1', [body.data.serviceId])
       if (!c || !s) throw new Error('Unknown case or service')
-      const dup = await tx.one(`SELECT id FROM referrals WHERE case_id = ? AND service_id = ? AND status IN ('sent','accepted')`, [c.id, s.id])
+      if (s.type === 'shelter' && !body.data.needs.includes('safety')) throw new Error('A shelter referral must include the safety need')
+      if (c.status === 'independent') throw new Error('This case is closed')
+      if (propose && !c.survivor_id) throw new Error('She has no app account: agree it with her in a safe call, then record her consent')
+      const dup = await tx.one(`SELECT id FROM referrals WHERE case_id = ? AND service_id = ? AND status IN ('proposed','sent','accepted')`, [c.id, s.id])
       if (dup) throw new Error('There is already an open referral to this service')
       const rid = randomId('R-')
       const now = Date.now()
       const alias = c.display_name.split(' ')[0] + (c.display_name.split(' ')[1] ? ` ${c.display_name.split(' ')[1][0]}.` : '')
-      await tx.run('INSERT INTO referrals VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-        [rid, c.id, s.id, alias, JSON.stringify(body.data.needs), body.data.urgency, c.safe_time, body.data.summary, now, 'sent', null, req.user.id, now, now])
+      await tx.run(`INSERT INTO referrals (id, case_id, service_id, alias, needs, urgency, safe_time, summary, consent_at, status, created_by, created_at, updated_at, consent_channel, sent_at)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      [rid, c.id, s.id, alias, JSON.stringify(body.data.needs), body.data.urgency, c.safe_time, body.data.summary, propose ? 0 : now,
+        propose ? 'proposed' : 'sent', req.user.id, now, now, propose ? null : 'caseworker', propose ? null : now])
       await touchFirstAction(tx, c.id)
-      await event(tx, c.id, actor(req), `Referral sent to ${s.name} with her consent`)
+      await event(tx, c.id, actor(req), propose ? `Referral to ${s.name} proposed; waiting for her consent` : `Referral sent to ${s.name} with her consent`)
+      await record(tx, c.id, propose ? 'referral_proposed' : 'referral_sent', rid)
       await message(tx, c.survivor_id,
-        `Your helper connected you with ${SERVICE_TYPE_LABEL[s.type].toLowerCase()} support. They will only contact you at your safe time.`,
-        `ረዳትሽ ከ${SERVICE_TYPE_AM[s.type]} አገልግሎት ጋር አገናኝቶሻል። የሚያገኙሽ በመረጥሽው አመቺ ሰዓት ብቻ ነው።`)
+        propose ? 'Your helper suggests a support service. Nothing is shared unless you agree.' : `Your helper connected you with ${SERVICE_TYPE_LABEL[s.type].toLowerCase()} support. They will only contact you at your safe time.`,
+        propose ? 'ረዳትሽ የድጋፍ አገልግሎት ሐሳብ አቅርቧል። ካልተስማማሽ ምንም መረጃ አይጋራም።' : `ረዳትሽ ከ${SERVICE_TYPE_AM[s.type]} አገልግሎት ጋር አገናኝቶሻል። የሚያገኙሽ በመረጥሽው አመቺ ሰዓት ብቻ ነው።`)
       return rid
     })
-    await audit(actor(req), 'caseworker', `Referral ${id} sent (consent recorded)`)
+    await audit(actor(req), 'caseworker', propose ? `Referral ${id} proposed (not shared)` : `Referral ${id} sent (consent recorded)`)
     publish('cases', 'referrals', 'survivor')
     res.json({ id })
   } catch (e) {
     res.status(400).json({ error: e.message })
   }
+})
+
+r.post('/cases/:id/referrals/:rid/cancel', async (req, res) => {
+  const done = await transaction(async (tx) => {
+    const ref = await tx.one(`SELECT id FROM referrals WHERE id = ? AND case_id = ? AND status = 'proposed'`, [req.params.rid, req.params.id])
+    if (!ref) return false
+    await tx.run(`UPDATE referrals SET status = 'cancelled', updated_at = ? WHERE id = ?`, [Date.now(), ref.id])
+    await record(tx, req.params.id, 'referral_cancelled', ref.id)
+    await event(tx, req.params.id, actor(req), 'Referral proposal cancelled (nothing was shared)')
+    return true
+  })
+  if (!done) return res.status(409).json({ error: 'Only a proposal that is still waiting can be cancelled' })
+  await audit(actor(req), 'caseworker', `Referral ${req.params.rid} proposal cancelled`)
+  publish('cases', 'survivor')
+  res.status(204).end()
+})
+
+// Her actual arrival at a shelter that accepted her. With a temporary host, the placement transition records it instead.
+r.post('/cases/:id/referrals/:rid/arrived', async (req, res) => {
+  try {
+    await transaction(async (tx) => {
+      const ref = await tx.one(`SELECT r.id, r.service_id, s.name FROM referrals r JOIN services s ON s.id = r.service_id
+                                WHERE r.id = ? AND r.case_id = ? AND r.status = 'accepted' AND s.type = 'shelter'`, [req.params.rid, req.params.id])
+      if (!ref) throw new Error('Only a referral the shelter has accepted can be recorded as arrived')
+      if (await tx.one(`SELECT id FROM host_placements WHERE case_id = ? AND status IN ('planned','active')`, [req.params.id])) {
+        throw new Error('She is with a temporary host: record the move in the Temporary host box')
+      }
+      await recordArrival(tx, req.params.id, ref)
+      await record(tx, req.params.id, 'arrival_recorded', ref.id)
+      await event(tx, req.params.id, actor(req), `Arrival at ${ref.name} recorded`)
+    })
+    await audit(actor(req), 'caseworker', `Recorded shelter arrival for ${req.params.id}`)
+    publish('cases', 'services', 'referrals', 'survivor')
+    res.status(204).end()
+  } catch (e) {
+    res.status(400).json({ error: e.message })
+  }
+})
+
+// "Waiting for information from her" and its resolution. The question itself is asked in the safe call.
+r.post('/cases/:id/info', async (req, res) => {
+  const state = z.enum(['requested', 'received']).safeParse(req.body?.state)
+  if (!state.success || !(await one(`SELECT id FROM cases WHERE id = ? AND status != 'independent'`, [req.params.id]))) return res.status(400).json({ error: 'Not available for this case' })
+  await transaction(async (tx) => {
+    await record(tx, req.params.id, `info_${state.data}`)
+    await event(tx, req.params.id, actor(req), state.data === 'requested' ? 'Information requested from her' : 'Information received from her')
+  })
+  publish('cases', 'survivor')
+  res.status(204).end()
+})
+
+r.post('/requests/:id/seen', async (req, res) => {
+  const done = await transaction(async (tx) => {
+    const q = await tx.one('SELECT * FROM survivor_requests WHERE id = ? AND seen_at IS NULL', [req.params.id])
+    if (!q) return false
+    await tx.run('UPDATE survivor_requests SET seen_at = ?, seen_by = ? WHERE id = ?', [Date.now(), req.user.name, q.id])
+    await event(tx, q.case_id, actor(req), 'Saw her request from the private area')
+    await record(tx, q.case_id, 'request_seen')
+    return true
+  })
+  if (!done) return res.status(404).json({ error: 'Not found' })
+  publish('cases', 'survivor')
+  res.status(204).end()
 })
 
 // Recovery grant decision: always a human. Approved money goes to her assistance wallet (simulated).
@@ -260,6 +343,7 @@ r.post('/cases/:id/recovery/:rid', async (req, res) => {
       await tx.run('UPDATE grant_requests SET status = ?, decided_by = ?, decision_note = ?, decided_at = ? WHERE id = ?',
         [body.data.decision, req.user.name, body.data.note ?? null, Date.now(), g.id])
       await event(tx, g.case_id, actor(req), `Recovery grant ${g.amount.toLocaleString()} ETB (${en}) ${body.data.decision}`)
+      await record(tx, g.case_id, `recovery_${body.data.decision}`)
     })
     await audit(actor(req), 'caseworker', `Recovery request ${req.params.rid} ${body.data.decision}`)
     publish('cases', 'fund', 'survivor')
@@ -292,7 +376,7 @@ r.post('/cases/:id/ai-brief', async (req, res) => {
   if (!body.success) return res.status(400).json({ error: 'Invalid input' })
   const c = await one('SELECT * FROM cases WHERE id = ?', [req.params.id])
   if (!c) return res.status(404).json({ error: 'Case not found' })
-  const refs = await all('SELECT s.type FROM referrals r JOIN services s ON s.id = r.service_id WHERE r.case_id = ?', [c.id])
+  const refs = await all(`SELECT s.type FROM referrals r JOIN services s ON s.id = r.service_id WHERE r.case_id = ? AND r.status IN ${SHARED}`, [c.id])
   const hasAlert = !!(await one('SELECT id FROM alerts WHERE case_id = ? AND acknowledged = 0', [c.id]))
   const { area = '', language = '', ...caseInput } = body.data
   const brief = await caseBrief({
