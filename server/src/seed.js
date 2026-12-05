@@ -41,7 +41,22 @@ export async function seed({ force = false } = {}) {
     ['sh-juniper', 'shelter', 'Juniper', 'Yeka', null, '24 hours', 5, 1, 'Amharic', 'Safe house for women and children. Address shared by phone only.'],
     ['svc-group', 'psychosocial', 'Community Support Group (demo)', 'Akaki', '0111 000 606', 'Saturdays 10:00', null, 0, 'Amharic', 'Peer support group. Not yet verified by the network.'],
   ]
-  for (const s of services) add('INSERT INTO services VALUES (?,?,?,?,?,?,?,?,?,?)', s)
+  // Matching details as each (fictional) organisation registered them. Missing values stay NULL = unknown.
+  const matching = {
+    'svc-osc': [['medical', 'counselling', 'legal'], ['All Addis Ababa'], 'Women and girls who experienced violence. No ID needed.', 1, 1],
+    'svc-legal': [['legal'], ['Arada', 'Lideta', 'Kirkos', 'Addis Ketema'], 'Free for women who cannot pay a lawyer.', 1, null],
+    'svc-counsel': [['counselling'], ['Bole', 'Yeka', 'Kirkos'], 'Women 18+. Group and individual sessions.', null, 1],
+    'svc-clinic': [['medical'], ['Kolfe Keranio', 'Lideta'], null, 1, 0],
+    'svc-skills': [['vocational_training', 'employment'], ['All Addis Ababa'], 'Women 18–45. Intake every Monday.', 1, 1],
+    'sh-acacia': [['accommodation'], ['All Addis Ababa'], 'Women, with children under 15.', 1, null],
+    'sh-olive': [['accommodation'], ['All Addis Ababa'], 'Women only. Children cannot stay here.', 0, null],
+    'sh-juniper': [['accommodation'], ['All Addis Ababa'], null, null, null],
+  }
+  for (const s of services) {
+    const [offers, coverage, eligibility, kids, accepting] = matching[s[0]] ?? [null, null, null, null, null]
+    add(`INSERT INTO services (id, type, name, area, phone, hours, capacity, verified, languages, description, offers, coverage, eligibility, accepts_children, accepting)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, [...s, offers && JSON.stringify(offers), coverage && JSON.stringify(coverage), eligibility, kids, accepting])
+  }
 
   // Community Support Network: fictional volunteers and opportunities. Organisations are demo names, not partners.
   const vols = [

@@ -43,7 +43,8 @@ Write a short case brief from the information given. Rules:
 - Never suggest contacting the abuser, mediation with the abuser, or police reporting unless she asked for it.
 - If a silent danger alert exists, the first step must be: do not call her; follow the safety plan.
 - referralSummary must contain only what a service provider needs (needs, children, language, safe contact time). No names, no risk answers, no abuser details.
-- callOpeningAm: one short, natural Amharic sentence that sounds like a bank savings call ("about your savings goal").
+- callOpeningAm: one short, calm Amharic greeting that does not mention violence or help, and lets her say she cannot talk.
+- Do not list support needs or name organisations: needs and provider matches are computed separately from documented facts.
 Return JSON: {"summary": string (2-3 sentences, English), "keySignals": string[], "suggestedSteps": string[] (max 4),
 "referralSummary": string (max 300 chars), "callOpeningAm": string}`
 
@@ -86,7 +87,7 @@ export function offlineBrief({ answers = {}, note = '', channel, status, safeTim
 
   const steps = []
   if (hasAlert) steps.push('Do not call her now. Follow the safety plan and wait for a safe contact.')
-  else if (status === 'new' && safeTime) steps.push(`Make the safe call in the ${safeTime}, using the savings-goal cover line.`)
+  else if (status === 'new' && safeTime) steps.push(`Make the safe call in the ${safeTime}, using a neutral reason for the call.`)
   if (!grant) steps.push(safeTime ? 'Consider an emergency grant; ask which payout is safest for her.' : 'Consider a voucher-code grant she can collect at a service point (no account needed).')
   if (!shelter && (answers.leaveToday || critical.length)) steps.push('Check safe-house availability today.')
   if (!referrals.some((r) => r.type === 'health') && (answers.choked || /injur|hurt|wrist|pain/i.test(note))) steps.push('Offer a health referral (with her consent).')
@@ -104,7 +105,7 @@ export function offlineBrief({ answers = {}, note = '', channel, status, safeTim
     keySignals,
     suggestedSteps: steps.slice(0, 4),
     referralSummary: referralSummary.slice(0, 300),
-    callOpeningAm: 'ሰላም፣ ስለ ቁጠባ ግብዎ ለማነጋገር ነው የደወልኩት። አሁን መናገር ይመችዎታል?',
+    callOpeningAm: 'ሰላም፣ ደህና ነሽ? አሁን ለመነጋገር ይመችሻል? ካልተመቸሽ "አይ" ብቻ በዪ።',
   }
 }
 

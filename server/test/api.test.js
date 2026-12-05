@@ -82,6 +82,32 @@ const key = (await cw.get('/api/cw/key')).data; assert.ok(key.wrapped.ct && !JSO
 const detail = (await cw.get(`/api/cw/cases/${selam.id}`)).data; assert.deepEqual(detail.encrypted, box); ok('case stores ciphertext only')
 const brief = (await cw.post(`/api/cw/cases/${selam.id}/ai-brief`, { answers: { threatToKill: true, choked: true, children: true }, note: 'He hurt my wrist' })).data
 assert.ok(brief.suggestedSteps[0].includes('Do not call')); ok(`AI brief respects the danger alert (${brief.engine})`)
+
+// Provider matching: documented needs only, registered providers only, unknowns stay unknown
+const needIds = (b) => b.supportNeeds.map((n) => n.need)
+assert.deepEqual(needIds(brief), ['medical', 'employment']); assert.ok(brief.supportNeeds[0].evidence.some((e) => /hurt|wrist/.test(e)) && brief.supportNeeds[1].evidence.some((e) => /recovery support for business/.test(e))); ok('support needs come only from documented answers, note and her own requests, with evidence')
+const refsBefore = (await osc.get('/api/provider/referrals')).data.referrals.length
+const allServices = (await cw.get('/api/cw/services')).data
+assert.ok(brief.matches.recommended.length > 0 && brief.matches.recommended.every((m) => allServices.some((s) => s.id === m.id && s.verified))); ok('matches are real, verified, registered providers')
+const m1 = (await cw.post(`/api/cw/cases/${selam.id}/ai-brief`, { answers: { leaveToday: true, children: true }, note: 'He hurt my wrist. I want to know about custody.' })).data
+assert.deepEqual(needIds(m1), ['accommodation', 'medical', 'legal', 'employment'])
+assert.ok(m1.matches.notAvailable.some((p) => p.id === 'sh-olive' && p.blocked.some((x) => /children/.test(x)))); ok('eligibility: a shelter that does not take children is not recommended')
+assert.ok(m1.matches.notAvailable.some((p) => p.id === 'svc-clinic' && p.blocked.some((x) => /Not accepting/.test(x)))); ok('availability: a provider not accepting referrals is not recommended')
+const legalMatch = m1.matches.recommended.find((p) => p.id === 'svc-legal'); assert.ok(legalMatch && legalMatch.accepting === null && legalMatch.unknown.some((x) => /availability not registered/.test(x))); ok('unknown availability is shown as unknown, never as confirmed')
+const juniper = m1.matches.recommended.find((p) => p.id === 'sh-juniper'); assert.ok(juniper && juniper.unknown.some((x) => /children/.test(x))); ok('unknown eligibility is flagged for the caseworker to confirm')
+const meron = ov.cases.find((c) => c.name === 'Meron K.')
+const m2 = (await cw.post(`/api/cw/cases/${meron.id}/ai-brief`, { answers: {}, note: 'My daughter needs help with school.' })).data
+assert.deepEqual(needIds(m2), ['education']); assert.equal(m2.matches.recommended.length, 0); assert.deepEqual(m2.matches.unmet.map((u) => u.need), ['education']); ok('no-match: unmet needs are reported, nothing invented')
+const m3 = (await cw.post(`/api/cw/cases/${meron.id}/ai-brief`, { answers: {}, note: 'I am scared and cannot sleep', area: 'Bole', language: 'Tigrinya' })).data
+assert.equal(m3.matches.recommended[0].id, 'svc-counsel'); assert.ok(m3.matches.recommended[0].reasons.some((x) => /Covers Bole/.test(x)) && m3.matches.recommended[0].reasons.some((x) => /Tigrinya/.test(x)))
+assert.ok(m3.matches.recommended.find((p) => p.id === 'svc-osc').unknown.some((x) => /Tigrinya not listed/.test(x))); ok('location and language rank providers from their registered facts only')
+assert.equal((await osc.get('/api/provider/referrals')).data.referrals.length, refsBefore); ok('matching never creates or sends a referral')
+// Providers keep their own details current; admin registers new organisations into the same directory
+assert.equal((await osc.patch('/api/provider/service', { accepting: false, coverage: ['Lideta'] })).status, 204)
+const m4 = (await cw.post(`/api/cw/cases/${selam.id}/ai-brief`, { answers: {}, note: 'He hurt my wrist' })).data
+assert.ok(m4.matches.notAvailable.some((p) => p.id === 'svc-osc')); ok('provider updates its availability through the existing portal')
+assert.equal((await osc.patch('/api/provider/service', { accepting: true, coverage: ['All Addis Ababa'] })).status, 204)
+assert.equal((await osc.patch('/api/provider/service', { offers: ['flying'] })).status, 400); ok('provider details are validated')
 for (const a of ov.alerts.filter((x) => !x.acknowledged)) await cw.post(`/api/cw/alerts/${a.id}/ack`)
 assert.equal((await cw.post(`/api/cw/cases/${selam.id}/contacted`)).status, 204)
 r = await cw.post(`/api/cw/cases/${selam.id}/grant`, { amount: 3000, method: 'wallet' }); assert.equal(r.status, 200)
@@ -133,6 +159,13 @@ const imp = (await ad.get('/api/admin/impact')).data
 assert.ok(imp.totals.requests >= 6 && imp.referrals.total >= 3 && imp.cashCodes.collected === 1); ok('impact numbers are aggregated')
 assert.ok(!JSON.stringify(imp).includes('Selam')); ok('impact page contains no names')
 assert.equal((await ad.patch('/api/admin/services/svc-group', { verified: true })).status, 204); ok('admin verifies a service')
+r = await ad.post('/api/admin/services', { name: 'Test Women’s Centre', type: 'psychosocial', area: 'Yeka', details: { offers: ['counselling', 'education'], coverage: ['Yeka'], eligibility: 'Women 18+', acceptsChildren: true, languages: ['Amharic'], accepting: true } })
+assert.equal(r.status, 201)
+const reg = (await ad.get('/api/admin/services')).data.find((x) => x.id === r.data.id)
+assert.ok(reg && reg.verified === 0 && JSON.parse(reg.offers).includes('education') && reg.accepting === 1 && reg.eligibility === 'Women 18+'); ok('provider registration saves matching details, unverified until checked')
+const m5 = (await cw.post(`/api/cw/cases/${meron.id}/ai-brief`, { answers: {}, note: 'My daughter needs help with school.' })).data
+assert.equal(m5.matches.recommended.length, 0); ok('unverified organisations are never recommended')
+
 
 // Fund
 await anon.post('/api/public/fund/round-up', { on: true })

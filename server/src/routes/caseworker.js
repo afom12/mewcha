@@ -1,3 +1,4 @@
+import { supportNeeds as needsFor, matchProviders } from '../matching.js'
 import { Router } from 'express'
 import { z } from 'zod'
 import { all, one, transaction } from '../db.js'
@@ -275,6 +276,8 @@ r.post('/alerts/:id/ack', async (req, res) => {
 // AI brief. The caseworker's browser sends what it already decrypted; nothing is stored.
 const briefSchema = z.object({
   answers: z.record(z.boolean()).optional(), note: z.string().max(2000).optional(),
+  // Optional matching filters chosen by the caseworker. Not stored.
+  area: z.string().max(40).optional(), language: z.string().max(30).optional(),
 }).strict()
 
 r.post('/cases/:id/ai-brief', async (req, res) => {
@@ -284,12 +287,18 @@ r.post('/cases/:id/ai-brief', async (req, res) => {
   if (!c) return res.status(404).json({ error: 'Case not found' })
   const refs = await all('SELECT s.type FROM referrals r JOIN services s ON s.id = r.service_id WHERE r.case_id = ?', [c.id])
   const hasAlert = !!(await one('SELECT id FROM alerts WHERE case_id = ? AND acknowledged = 0', [c.id]))
+  const { area = '', language = '', ...caseInput } = body.data
   const brief = await caseBrief({
-    ...body.data, channel: c.channel, status: c.status, safeTime: c.safe_time, hasAlert,
+    ...caseInput, channel: c.channel, status: c.status, safeTime: c.safe_time, hasAlert,
     grant: c.grant_amount, shelter: c.shelter_service_id, referrals: refs,
   })
-  await audit(actor(req), 'caseworker', `Generated AI brief for ${c.id} (${brief.engine})`)
-  res.json(brief)
+  // Support needs and matching are deterministic: documented needs only, registered providers only.
+  const recovery = await all('SELECT purpose FROM grant_requests WHERE case_id = ?', [c.id])
+  const supportNeeds = needsFor({ answers: caseInput.answers, note: caseInput.note, recovery })
+  const services = await all('SELECT * FROM services')
+  const matches = matchProviders(supportNeeds, services, { children: caseInput.answers?.children === true, area, language })
+  await audit(actor(req), 'caseworker', `Generated AI brief for ${c.id} (${brief.engine}); ${matches.recommended.length} provider matches`)
+  res.json({ ...brief, supportNeeds, matches })
 })
 
 export default r

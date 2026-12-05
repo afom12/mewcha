@@ -85,7 +85,9 @@ CREATE TABLE IF NOT EXISTS alerts (
 );
 CREATE TABLE IF NOT EXISTS services (
   id TEXT PRIMARY KEY, type TEXT NOT NULL, name TEXT NOT NULL, area TEXT NOT NULL, phone TEXT,
-  hours TEXT, capacity INTEGER, verified INTEGER NOT NULL DEFAULT 0, languages TEXT, description TEXT
+  hours TEXT, capacity INTEGER, verified INTEGER NOT NULL DEFAULT 0, languages TEXT, description TEXT,
+  -- Matching details the organisation registers itself. NULL means "not registered" and is shown as unknown.
+  offers TEXT, coverage TEXT, eligibility TEXT, accepts_children INTEGER, accepting INTEGER
 );
 CREATE TABLE IF NOT EXISTS referrals (
   id TEXT PRIMARY KEY, case_id TEXT NOT NULL, service_id TEXT NOT NULL, alias TEXT NOT NULL,
@@ -139,7 +141,7 @@ const TABLES = ['volunteer_assignments', 'opportunities', 'volunteers', 'devices
   'survivors', 'users', 'services', 'org_keys', 'fund', 'donations', 'customers', 'audit']
 
 // Bump when the schema changes: an older local database is rebuilt (it only ever holds demo data).
-const SCHEMA_VERSION = 4
+const SCHEMA_VERSION = 5
 
 export async function migrate() {
   const v = Number((await db.execute('PRAGMA user_version')).rows[0].user_version)
