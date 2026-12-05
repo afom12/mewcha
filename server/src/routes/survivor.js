@@ -157,6 +157,7 @@ r.post('/recovery', priv, async (req, res) => {
 })
 
 const helpSchema = z.object({
+  fullName: z.string().trim().min(2).max(80),
   risk: z.object({ level: z.enum(LEVELS), score: z.number().int().min(0).max(50), max: z.number().int().min(0).max(50) }),
   safeTime: z.enum(SAFE_TIMES),
   encrypted: z.custom(isEncryptedBox, 'encrypted payload required'),
@@ -165,23 +166,23 @@ const helpSchema = z.object({
 // Answers arrive already encrypted on her phone. The server stores ciphertext and the risk level only.
 r.post('/help', priv, async (req, res) => {
   const body = helpSchema.safeParse(req.body)
-  if (!body.success) return res.status(400).json({ error: 'Invalid request' })
-  const { risk, safeTime, encrypted } = body.data
+  if (!body.success) return res.status(400).json({ error: 'Full name is required' })
+  const { fullName, risk, safeTime, encrypted } = body.data
   const caseId = await transaction(async (tx) => {
-    const s = await tx.one('SELECT name FROM survivors WHERE id = ?', [req.survivor.id])
+    await tx.run('UPDATE survivors SET name = ? WHERE id = ?', [fullName, req.survivor.id])
     const existing = await openCaseFor(tx, req.survivor.id)
     const now = Date.now()
     let id
     if (existing) {
       id = existing.id
-      await tx.run(`UPDATE cases SET risk_level = CASE WHEN risk_level = 'critical' THEN 'critical' ELSE ? END,
+      await tx.run(`UPDATE cases SET display_name = ?, risk_level = CASE WHEN risk_level = 'critical' THEN 'critical' ELSE ? END,
                     risk_score = ?, risk_max = ?, safe_time = ?, encrypted = ?, updated_at = ? WHERE id = ?`,
-      [risk.level, risk.score, risk.max, safeTime, JSON.stringify(encrypted), now, id])
+      [fullName, risk.level, risk.score, risk.max, safeTime, JSON.stringify(encrypted), now, id])
       await event(tx, id, 'system', `Help request updated via APP (priority: ${risk.level})`)
     } else {
       id = randomId('M-')
       await tx.run(`INSERT INTO cases (id, survivor_id, display_name, channel, risk_level, risk_score, risk_max, safe_time, encrypted, status, created_at, updated_at)
-                    VALUES (?,?,?,?,?,?,?,?,?, 'new', ?, ?)`, [id, req.survivor.id, s.name, 'app', risk.level, risk.score, risk.max, safeTime, JSON.stringify(encrypted), now, now])
+                    VALUES (?,?,?,?,?,?,?,?,?, 'new', ?, ?)`, [id, req.survivor.id, fullName, 'app', risk.level, risk.score, risk.max, safeTime, JSON.stringify(encrypted), now, now])
       await event(tx, id, 'system', `Help request received via APP (priority: ${risk.level})`)
     }
     const [en, am] = WHEN[safeTime]

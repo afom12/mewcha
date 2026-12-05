@@ -44,9 +44,10 @@ await phone.post('/api/s/login', { pin: '5678' })
 const view = async (p = phone) => (await p.get('/api/s/private')).data.progress
 assert.equal(await view(), null)
 assert.equal((await phone.post('/api/s/requests', { kind: 'update' })).status, 409); ok('no case yet: no progress, and an update request creates nothing')
-assert.equal((await phone.post('/api/s/help', { risk: { level: 'high', score: 7, max: 19 }, safeTime: 'morning', encrypted: box })).status, 200)
+assert.equal((await phone.post('/api/s/help', { risk: { level: 'high', score: 7, max: 19 }, safeTime: 'morning', encrypted: box })).status, 400); ok('help without a full name is rejected')
+assert.equal((await phone.post('/api/s/help', { fullName: 'Fiyda', risk: { level: 'high', score: 7, max: 19 }, safeTime: 'morning', encrypted: box })).status, 200)
 const cases = async () => (await cw.get('/api/cw/overview')).data.cases
-const mine = (await cases()).find((c) => c.name === 'Selam A.').id
+const mine = (await cases()).find((c) => c.name === 'Fiyda').id
 let p = await view()
 assert.equal(p.stage, 'received'); assert.equal(p.next, 'first_call'); assert.deepEqual(p.timeline.map((e) => e.kind), ['request_received']); ok('request received, waiting for review')
 const stored = (await phone.get('/api/s/private')).data.messages
@@ -80,7 +81,7 @@ const other = new Client()
 await other.post('/api/s/link', { phone: '0900000009', pin: '1234' }); await other.post('/api/s/login', { pin: '5678' })
 assert.equal(await view(other), null)
 for (const decision of ['consent', 'decline', 'withdraw']) assert.equal((await other.post(`/api/s/referrals/${rid}`, { decision })).status, 404)
-await other.post('/api/s/help', { risk: { level: 'low', score: 1, max: 19 }, safeTime: 'evening', encrypted: box })
+await other.post('/api/s/help', { fullName: 'Other Test', risk: { level: 'low', score: 1, max: 19 }, safeTime: 'evening', encrypted: box })
 const theirs = await view(other)
 assert.equal(theirs.referrals.length, 0); assert.deepEqual(theirs.timeline.map((e) => e.kind), ['request_received']); ok('another survivor sees only her own case and cannot answer this referral')
 const duress = new Client(); duress.jar.mw_dev = phone.jar.mw_dev; await duress.post('/api/s/login', { pin: '4321' })

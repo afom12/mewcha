@@ -50,8 +50,9 @@ assert.equal((await phone.post('/api/s/login', { pin: '0000' })).status, 401); o
 r = await phone.post('/api/s/login', { pin: '5678' }); assert.equal(r.data.view, 'private')
 let priv = (await phone.get('/api/s/private')).data; assert.equal(priv.wallet.balance, 0); assert.equal(priv.safetyPlanSeen, false)
 ok('secret PIN: private area with assistance wallet')
-assert.equal((await phone.post('/api/s/help', { risk: { level: 'critical', score: 15, max: 19 }, safeTime: 'afternoon', encrypted: box })).status, 200); ok('encrypted help request stored')
-assert.equal((await phone.post('/api/s/help', { risk: { level: 'critical', score: 15, max: 19 }, safeTime: 'afternoon', encrypted: { plain: 'text' } })).status, 400); ok('unencrypted help request refused')
+assert.equal((await phone.post('/api/s/help', { risk: { level: 'critical', score: 15, max: 19 }, safeTime: 'afternoon', encrypted: box })).status, 400); ok('help without full name refused')
+assert.equal((await phone.post('/api/s/help', { fullName: 'Fiyda', risk: { level: 'critical', score: 15, max: 19 }, safeTime: 'afternoon', encrypted: box })).status, 200); ok('encrypted help request stored with demo full name')
+assert.equal((await phone.post('/api/s/help', { fullName: 'Fiyda', risk: { level: 'critical', score: 15, max: 19 }, safeTime: 'afternoon', encrypted: { plain: 'text' } })).status, 400); ok('unencrypted help request refused')
 assert.equal((await phone.post('/api/s/recovery', { purpose: 'rent', amount: 999 })).status, 400); ok('invalid recovery amount refused')
 assert.equal((await phone.post('/api/s/recovery', { purpose: 'business', amount: 10000, note: 'Tailoring machine' })).status, 204)
 assert.equal((await phone.post('/api/s/recovery', { purpose: 'rent', amount: 2000 })).status, 400); ok('recovery request sent; only one pending at a time')
@@ -75,9 +76,9 @@ assert.equal((await anon.post('/api/auth/login', { username: 'hana', password: '
 // Caseworker
 const cw = new Client(); assert.equal((await cw.post('/api/auth/login', { username: 'hana', password: 'Mewcha#2026' })).status, 200)
 const ov = (await cw.get('/api/cw/overview')).data
-const selam = ov.cases.find((c) => c.name === 'Selam A.')
-assert.ok(selam && selam.level === 'critical'); assert.equal(ov.cases[0].level, 'critical'); ok('Selam’s case is critical and sorted first')
-assert.ok(ov.alerts.filter((a) => a.name === 'Selam A.').length >= 2); ok('duress + hold alerts reached the caseworker')
+const selam = ov.cases.find((c) => c.name === 'Fiyda')
+assert.ok(selam && selam.level === 'critical'); assert.equal(ov.cases[0].level, 'critical'); ok('Fiyda’s case is critical and sorted first')
+assert.ok(ov.alerts.filter((a) => a.name === 'Fiyda').length >= 2); ok('duress + hold alerts reached the caseworker')
 const key = (await cw.get('/api/cw/key')).data; assert.ok(key.wrapped.ct && !JSON.stringify(key).includes('"d"')); ok('private key only delivered wrapped')
 const detail = (await cw.get(`/api/cw/cases/${selam.id}`)).data; assert.deepEqual(detail.encrypted, box); ok('case stores ciphertext only')
 const brief = (await cw.post(`/api/cw/cases/${selam.id}/ai-brief`, { answers: { threatToKill: true, choked: true, children: true }, note: 'He hurt my wrist' })).data
@@ -131,12 +132,12 @@ assert.equal((await cw.post(`/api/cw/cases/${selam.id}/referrals`, { serviceId: 
 r = await cw.post(`/api/cw/cases/${selam.id}/referrals`, { serviceId: 'svc-osc', needs: ['health', 'children'], urgency: 'high', summary: 'Adult woman with children. Needs a medical check for a wrist injury.', consent: true })
 assert.equal(r.status, 200); ok('consent-based referral sent')
 priv = await (async () => { await phone.post('/api/s/login', { pin: '5678' }); return (await phone.get('/api/s/private')).data })()
-assert.equal(priv.wallet.balance, 13000); assert.equal(priv.wallet.entries.length, 2); assert.equal(priv.pathway, 'sheltered'); assert.ok(priv.messages.length >= 3); ok('Selam’s wallet shows emergency + recovery grants, safe place and messages')
+assert.equal(priv.wallet.balance, 13000); assert.equal(priv.wallet.entries.length, 2); assert.equal(priv.pathway, 'sheltered'); assert.ok(priv.messages.length >= 3); ok('Fiyda’s wallet shows emergency + recovery grants, safe place and messages')
 assert.ok(!JSON.stringify((await phone.get('/api/s/notes')).data).includes('13000')); ok('her ordinary notes never show the assistance wallet')
 
 // Provider
 const pr = (await osc.get('/api/provider/referrals')).data
-const mine = pr.referrals.find((x) => x.alias === 'Selam A.')
+const mine = pr.referrals.find((x) => x.alias === 'Fiyda')
 assert.ok(mine && !('encrypted' in mine) && !JSON.stringify(pr).includes('threat')); ok('provider sees only the consented summary')
 assert.equal((await osc.post(`/api/provider/referrals/${mine.id}`, { status: 'accepted' })).status, 204)
 assert.equal((await osc.post(`/api/provider/referrals/${mine.id}`, { status: 'completed', note: 'Seen today' })).status, 204); ok('provider accepted and completed the referral')
@@ -149,7 +150,8 @@ const teller = new Client(); await teller.post('/api/auth/login', { username: 't
 assert.equal((await teller.post('/api/branch/cash/check', { code: cash.code })).data.amount, 3000)
 assert.equal((await teller.post('/api/branch/cash/redeem', { code: cash.code })).status, 200)
 assert.equal((await teller.post('/api/branch/cash/redeem', { code: cash.code })).status, 409); ok('cash code paid once, second use blocked')
-assert.equal((await teller.post('/api/branch/referral', { alias: 'Almaz', danger: true, safeTime: null, encrypted: box })).status, 200); ok('branch discreet referral opened')
+assert.equal((await teller.post('/api/branch/referral', { danger: true, safeTime: null, encrypted: box })).status, 400); ok('branch referral without full name refused')
+assert.equal((await teller.post('/api/branch/referral', { alias: 'Fiyda', danger: true, safeTime: null, encrypted: box })).status, 200); ok('branch discreet referral opened with demo full name')
 
 // USSD (real aggregator protocol)
 const u = new Client(); const ussd = (text) => u.post('/api/ussd', { sessionId: 'x1', serviceCode: '*889#', phoneNumber: '+251900000001', text }, true)
@@ -164,7 +166,7 @@ assert.match((await ussd('9*3*5678*1*2*3')).data, /ተቀምጧል/); ok('USSD i
 const ad = new Client(); await ad.post('/api/auth/login', { username: 'admin', password: 'Mewcha#2026' })
 const imp = (await ad.get('/api/admin/impact')).data
 assert.ok(imp.totals.requests >= 6 && imp.referrals.total >= 3 && imp.cashCodes.collected === 1); ok('impact numbers are aggregated')
-assert.ok(!JSON.stringify(imp).includes('Selam')); ok('impact page contains no names')
+assert.ok(!JSON.stringify(imp).includes('Fiyda') && !JSON.stringify(imp).includes('Selam')); ok('impact page contains no names')
 assert.equal((await ad.patch('/api/admin/services/svc-group', { verified: true })).status, 204); ok('admin verifies a service')
 r = await ad.post('/api/admin/services', { name: 'Test Women’s Centre', type: 'psychosocial', area: 'Yeka', details: { offers: ['counselling', 'education'], coverage: ['Yeka'], eligibility: 'Women 18+', acceptsChildren: true, languages: ['Amharic'], accepting: true } })
 assert.equal(r.status, 201)
@@ -232,7 +234,7 @@ assert.equal((await move('review', { reviewInDays: 3 })).status, 204)
 assert.equal((await move('transition')).status, 400); ok('no transition before a provider has taken her on')
 assert.equal((await cw.post(`/api/cw/cases/${meron.id}/pathway`, { status: 'independent' })).status, 409); ok('case cannot close while she is with a temporary host')
 const flat = JSON.stringify((await ad.get('/api/admin/volunteers')).data)
-assert.ok(!flat.includes(meron.id) && !/Selam A\.|Tigist B\.|Meron K\.|s-selam/.test(flat)); ok('host admin data shows no case or survivor, even during a placement')
+assert.ok(!flat.includes(meron.id) && !/Fiyda|Selam A\.|Tigist B\.|Meron K\.|s-selam/.test(flat)); ok('host admin data shows no case or survivor, even during a placement')
 assert.equal((await act('suspend', 'Test suspension')).status, 200)
 assert.ok((await placement()).hostSuspended && !(await hosts()).some((h) => h.id === ref)); ok('suspension flags the open placement and removes the host from the list')
 assert.equal((await cw.post(`/api/cw/cases/${meron.id}/shelter`, { serviceId: 'sh-acacia' })).status, 204)

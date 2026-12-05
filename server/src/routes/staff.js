@@ -125,14 +125,14 @@ branchRouter.get('/org-key', async (req, res) => {
 // Discreet referral after the code phrase. Details are encrypted in the teller's browser.
 branchRouter.post('/referral', async (req, res) => {
   const body = z.object({
-    alias: z.string().max(40).optional(), danger: z.boolean(), safeTime: z.enum(SAFE_TIMES).nullable(),
+    alias: z.string().trim().min(2).max(80), danger: z.boolean(), safeTime: z.enum(SAFE_TIMES).nullable(),
     encrypted: z.custom(isEncryptedBox),
   }).safeParse(req.body)
-  if (!body.success) return res.status(400).json({ error: 'Invalid referral' })
+  if (!body.success) return res.status(400).json({ error: 'Full name is required' })
   const { alias, danger, safeTime, encrypted } = body.data
   const branch = req.user.branch ?? 'service point'
   const caseId = await transaction((tx) => raiseAlert(tx, {
-    name: alias ? `${alias} (service point)` : 'Walk-in (service point)', channel: 'branch', level: danger ? 'critical' : 'high', encrypted, safeTime,
+    name: `${alias} (service point)`, channel: 'branch', level: danger ? 'critical' : 'high', encrypted, safeTime,
     detail: danger ? `Code phrase used at ${branch}. She is in immediate danger and waiting in a private room.` : `Code phrase used at ${branch}. Requests a safe call-back.`,
   }))
   await audit(req.user.name, 'teller', `Opened discreet case ${caseId}`)
