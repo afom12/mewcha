@@ -2,7 +2,7 @@
 
 **Biruh-Enat Women's Tech Innovation Hackathon 2026 · Track 01: Reporting GBV & Accessing Support**
 
-Mewcha hides help inside ordinary life. On her phone it is **Qen (ቀን)**, a real, working Ethiopian calendar: today's date, holidays, fasting days, a date converter and PIN-locked private notes. Nothing in it is fake, so nothing has to be explained. Behind one code it is a complete way out. A woman experiencing violence can:
+Mewcha hides help insideordinary life. On her phone it is **Qen (ቀን)**, a real, working Ethiopian calendar: today's date, holidays, fasting days, a date converter and PIN-locked private notes. Nothing in it is fake, so nothing has to be explained. Behind one code it is a complete way out. A woman experiencing violence can:
 - ask for help safely, even with an abuser watching
 - reach every service she needs through consent-based referrals
 - receive emergency and recovery grants in a private **assistance wallet**, or as a voucher code if she has no phone
